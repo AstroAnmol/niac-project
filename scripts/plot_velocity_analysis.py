@@ -5,6 +5,32 @@ import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 
+def resolve_debris_path(debris_path, target_dir):
+    if not debris_path:
+        return None
+    if os.path.isabs(debris_path) and os.path.exists(debris_path):
+        return debris_path
+    
+    candidates = [
+        debris_path,
+        os.path.join(target_dir, debris_path),
+        os.path.join(os.path.dirname(target_dir), debris_path),
+    ]
+    
+    parts = debris_path.replace('\\', '/').split('/')
+    if len(parts) > 1:
+        stripped_rel = os.path.join(*parts[1:])
+        candidates.append(os.path.join(target_dir, stripped_rel))
+        candidates.append(os.path.join(os.path.dirname(target_dir), stripped_rel))
+        if os.path.dirname(os.path.dirname(target_dir)):
+            candidates.append(os.path.join(os.path.dirname(os.path.dirname(target_dir)), stripped_rel))
+            
+    for cand in candidates:
+        if os.path.exists(cand):
+            return os.path.abspath(cand)
+            
+    return None
+
 def get_latest_sim_dir(results_dir, target_dir=None):
     if target_dir is None:
         list_of_dirs = glob.glob(os.path.join(results_dir, 'Sim_*'))
@@ -14,8 +40,8 @@ def get_latest_sim_dir(results_dir, target_dir=None):
     elif not os.path.isabs(target_dir) and not os.path.isdir(target_dir):
         potential_dir = os.path.join(results_dir, target_dir)
         if os.path.isdir(potential_dir):
-            return potential_dir
-    return target_dir
+            return os.path.abspath(potential_dir)
+    return os.path.abspath(target_dir) if target_dir else None
 
 def load_data(sim_dir):
     readme_file = os.path.join(sim_dir, "README.txt")
@@ -28,7 +54,7 @@ def load_data(sim_dir):
                     if "Debris file used for detection sim:" in line:
                         # Extract the file path after the colon
                         debris_path = line.split("Debris file used for detection sim:")[-1].strip()
-                        debris_filename = debris_path
+                        debris_filename = resolve_debris_path(debris_path, sim_dir)
                         break
         except Exception as e:
             print(f"Warning: Could not read README.txt: {e}")

@@ -19,10 +19,26 @@ def plot_oe_analysis(target_dir=None, save=False):
         if os.path.isdir(potential_dir):
             target_dir = potential_dir
             
+    target_dir = os.path.abspath(target_dir)
+            
     list_of_files = glob.glob(os.path.join(target_dir, 'debris_oes_*.csv'))
     if not list_of_files:
-        print(f"No debris OEs files found in {target_dir}")
-        return
+        print(f"No debris OEs files found in {target_dir}. Attempting to generate...")
+        try:
+            import importlib.util
+            script_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'generate_debris_oes.py')
+            spec = importlib.util.spec_from_file_location("generate_debris_oes", script_path)
+            gdo = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(gdo)
+            gdo.process_samples(target_dir)
+        except Exception as e:
+            print(f"Failed to auto-generate debris OEs: {e}")
+
+        list_of_files = glob.glob(os.path.join(target_dir, 'debris_oes_*.csv'))
+        if not list_of_files:
+            print(f"No debris OEs files found in {target_dir}")
+            return
+
     file_oe = max(list_of_files, key=os.path.getctime)
         
     print(f"Reading OE data from: {file_oe}")
@@ -34,7 +50,7 @@ def plot_oe_analysis(target_dir=None, save=False):
     df_oe = df_oe.iloc[1:]
     
     # Try to load corresponding analysis report to find detected IDs
-    timestamp = file_oe.split('debris_oes_')[-1].replace('.csv', '')
+    timestamp = os.path.basename(file_oe).replace('debris_oes_', '').replace('.csv', '')
     report_file_1 = os.path.join(os.path.dirname(file_oe), f"analysis_report_{timestamp}.txt")
     report_file_2 = os.path.join(os.path.dirname(file_oe), f"analysis_report_{timestamp}.csv.txt")
     report_file = report_file_1 if os.path.exists(report_file_1) else report_file_2
@@ -50,7 +66,18 @@ def plot_oe_analysis(target_dir=None, save=False):
                     except ValueError:
                         pass
     else:
-        print(f"Warning: Could not find matching analysis report: {report_file}")
+        # Fallback 1: Use 'detected' column if present in debris_oes file
+        if 'detected' in df_oe.columns:
+            detected_ids = set(df_oe[df_oe['detected'] == True]['debris_id'].astype(int).tolist())
+        
+        # Fallback 2: Check detection_results CSV directly
+        if not detected_ids:
+            det_files = glob.glob(os.path.join(target_dir, 'detection_results_*.csv'))
+            if det_files:
+                latest_det = max(det_files, key=os.path.getmtime)
+                det_df = pd.read_csv(latest_det)
+                if 'detected' in det_df.columns:
+                    detected_ids = set(det_df[det_df['detected'] == True]['debris_id'].astype(int).tolist())
         
     detected_df = df_oe[df_oe['debris_id'].isin(detected_ids)]
     undetected_df = df_oe[~df_oe['debris_id'].isin(detected_ids)]

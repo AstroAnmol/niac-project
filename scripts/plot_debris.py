@@ -4,6 +4,32 @@ import glob
 import os
 import argparse
 
+def resolve_debris_path(debris_path, target_dir):
+    if not debris_path:
+        return None
+    if os.path.isabs(debris_path) and os.path.exists(debris_path):
+        return debris_path
+    
+    candidates = [
+        debris_path,
+        os.path.join(target_dir, debris_path),
+        os.path.join(os.path.dirname(target_dir), debris_path),
+    ]
+    
+    parts = debris_path.replace('\\', '/').split('/')
+    if len(parts) > 1:
+        stripped_rel = os.path.join(*parts[1:])
+        candidates.append(os.path.join(target_dir, stripped_rel))
+        candidates.append(os.path.join(os.path.dirname(target_dir), stripped_rel))
+        if os.path.dirname(os.path.dirname(target_dir)):
+            candidates.append(os.path.join(os.path.dirname(os.path.dirname(target_dir)), stripped_rel))
+            
+    for cand in candidates:
+        if os.path.exists(cand):
+            return os.path.abspath(cand)
+            
+    return None
+
 def plot_samples(target_dir=None, save=False):
     results_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'Results')
     
@@ -17,6 +43,8 @@ def plot_samples(target_dir=None, save=False):
         potential_dir = os.path.join(results_dir, target_dir)
         if os.path.isdir(potential_dir):
             target_dir = potential_dir
+            
+    target_dir = os.path.abspath(target_dir)
             
     list_of_files = glob.glob(os.path.join(target_dir, 'debris_oes_*.csv'))
     if not list_of_files:
@@ -36,7 +64,7 @@ def plot_samples(target_dir=None, save=False):
                     if "Debris file used for detection sim:" in line:
                         # Extract the file path after the colon
                         debris_path = line.split("Debris file used for detection sim:")[-1].strip()
-                        debris_filename = debris_path
+                        debris_filename = resolve_debris_path(debris_path, target_dir)
                         break
         except Exception as e:
             print(f"Warning: Could not read README.txt: {e}")

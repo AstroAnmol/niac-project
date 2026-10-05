@@ -62,6 +62,32 @@ def rv_to_oe(r, v):
         'raan': math.degrees(raan), 'arg_p': math.degrees(arg_p), 'ta': math.degrees(ta)
     }
 
+def resolve_debris_path(debris_path, target_dir):
+    if not debris_path:
+        return None
+    if os.path.isabs(debris_path) and os.path.exists(debris_path):
+        return debris_path
+    
+    candidates = [
+        debris_path,
+        os.path.join(target_dir, debris_path),
+        os.path.join(os.path.dirname(target_dir), debris_path),
+    ]
+    
+    parts = debris_path.replace('\\', '/').split('/')
+    if len(parts) > 1:
+        stripped_rel = os.path.join(*parts[1:])
+        candidates.append(os.path.join(target_dir, stripped_rel))
+        candidates.append(os.path.join(os.path.dirname(target_dir), stripped_rel))
+        if os.path.dirname(os.path.dirname(target_dir)):
+            candidates.append(os.path.join(os.path.dirname(os.path.dirname(target_dir)), stripped_rel))
+            
+    for cand in candidates:
+        if os.path.exists(cand):
+            return os.path.abspath(cand)
+            
+    return None
+
 def analyze_latest_results(target_dir=None):
     results_dir = "./Results/"
     
@@ -87,7 +113,7 @@ def analyze_latest_results(target_dir=None):
     latest_results_file = max(files, key=os.path.getmtime)
     print(f"Analyzing: {os.path.basename(latest_results_file)}")
 
-    timestamp_part = latest_results_file.split('detection_results_')[-1]
+    timestamp_part = os.path.basename(latest_results_file).replace('detection_results_', '').replace('.csv', '')
     
     # Read the README to find the debris file used for this simulation
     readme_file = os.path.join(target_dir, "README.txt")
@@ -100,7 +126,7 @@ def analyze_latest_results(target_dir=None):
                     if "Debris file used for detection sim:" in line:
                         # Extract the file path after the colon
                         debris_path = line.split("Debris file used for detection sim:")[-1].strip()
-                        matching_samples_file = debris_path
+                        matching_samples_file = resolve_debris_path(debris_path, target_dir)
                         break
         except Exception as e:
             print(f"Warning: Could not read README.txt: {e}")
