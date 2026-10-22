@@ -137,7 +137,7 @@ def plot_samples(target_dir=None, save=False, hide_zero=False, zero_color='#3449
     # Plot debris in Body Frame
     if len(ux_bf) > 0 and not hide_zero:
         ax.scatter(ux_bf, uy_bf, uz_bf,
-                   c=zero_color, s=3, alpha=0.35, depthshade=False,
+                   c=zero_color, s=1, alpha=0.25, depthshade=False,
                    label=f'0 detections ({len(undetected_df)} locations)')
 
     # Light orange (few detections) -> orange -> dark red (many detections)
@@ -156,7 +156,7 @@ def plot_samples(target_dir=None, save=False, hide_zero=False, zero_color='#3449
         counts = detected_df['n_detected'].to_numpy()
         sc = ax.scatter(dx_bf, dy_bf, dz_bf,
                         c=counts, cmap=det_cmap, norm=det_norm,
-                        s=4 + 16 * np.minimum(counts, color_max) / color_max, alpha=1.0, depthshade=False,
+                        s=10 + 30 * np.minimum(counts, color_max) / color_max, alpha=1.0, depthshade=False,
                         label=f'>=1 detection ({len(detected_df)} locations)')
         cbar = fig.colorbar(sc, ax=ax, shrink=0.6, pad=0.1)
         cbar.set_label(f'Detected debris per location (of {max_per_loc} per location)')

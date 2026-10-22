@@ -180,23 +180,45 @@ def main(sim_dir, nbins=25, min_count=72):
     err_r = np.where(ok, np.sqrt(frac_r * (1 - frac_r) / np.where(tot_r > 0, tot_r, 1)), np.nan)
     centers = 0.5 * (r_edges[:-1] + r_edges[1:])
     a.errorbar(centers, frac_r, yerr=err_r, fmt='o-', ms=4, capsize=2, color='#d7301f')
-    a.axhline(overall, color='k', ls='--', lw=1, label=f'Overall {overall:.3f}')
+    a.axhline(overall, color='k', ls='--', lw=1,
+              label=(f'Average over all debris at all distances:\n'
+                     f'{int(n_det.sum())} detected / {int(n_tot.sum())} total = {overall:.3f} '
+                     f'({100 * overall:.1f}%)'))
     a.set_xlabel('Distance from satellite (km)')
     a.set_ylabel('Detection fraction')
     a.set_title('Detection fraction vs distance')
     a.set_ylim(bottom=0)
     a.grid(alpha=0.3)
-    a.legend()
+    a.legend(fontsize=9)
 
     # (c) how many detections per location
     a = ax[1, 2]
     counts = loc['n_detected'].to_numpy(int)
-    a.hist(counts[counts > 0], bins=np.arange(0.5, counts.max() + 1.5, 1),
-           color='#fc8d59', edgecolor='white')
-    a.set_xlabel(f'Detected debris at a location (of {per_loc})')
-    a.set_ylabel('Number of locations')
+    k_vals, n_locs = np.unique(counts[counts > 0], return_counts=True)
+    a.bar(k_vals, n_locs, width=0.9, color='#fc8d59', edgecolor='white')
+    a.set_xlabel(f'Detected debris at a location, k (of {per_loc})')
+    a.set_ylabel('Number of locations with k detections')
     a.set_title(f'Detections per location ({int((counts == 0).sum())} locations with 0 not shown)')
+    a.xaxis.set_major_locator(plt.MaxNLocator(integer=True))
     a.grid(axis='y', alpha=0.3)
+
+    # Sum check: sum over bars of (k x number of locations) must equal total detections
+    sum_from_hist = int((k_vals * n_locs).sum())
+    locs_from_hist = int(n_locs.sum())
+    total_detected = len(detected_ids)
+
+    a.text(0.97, 0.95,
+           f'Locations with >=1 detection: {locs_from_hist}\n'
+           f'Sum of k x (locations): {sum_from_hist}\n'
+           f'Detected IDs in debris_oes file: {total_detected}',
+           transform=a.transAxes, ha='right', va='top', fontsize=10,
+           bbox=dict(boxstyle='round', facecolor='white', alpha=0.9, edgecolor='grey'))
+    print("\nDetections-per-location check:")
+    print(f"  {'k':>4} | {'locations':>9} | {'k x locations':>13}")
+    for k, n in zip(k_vals, n_locs):
+        print(f"  {k:4d} | {n:9d} | {k * n:13d}")
+    print(f"  total: {locs_from_hist} locations, {sum_from_hist} detections "
+          f"(debris_oes file says {total_detected})")
 
     fig.tight_layout()
     out = os.path.join(sim_dir, 'detection_density_maps.png')
