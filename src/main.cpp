@@ -57,7 +57,8 @@ int main() {
   // Generate Debris Samples and Simulate Detections!
   int num_samples = 10000;
   double search_radius = 0.5; // km
-  double final_time = 0.25;   // seconds
+  // double final_time = 0.25;   // seconds // amrutaa changed this to next line
+  double final_time = 0.08;   // seconds
 
   output_file << "Debris parameters: num_samples=" << num_samples << ", search_radius=" << search_radius << " km, final_time=" << final_time << " s\n";
 
@@ -78,7 +79,8 @@ int main() {
   
   // Create time vector: sample every 2.5 minutes (150 seconds) for 3.5 periods
   double sampling_interval = 150.0;  // seconds (2.5 minutes)
-  double total_time = 10 * TimePeriod;
+  // double total_time = 10 * TimePeriod; // amrutaa changes this to set one full orbit and not 10
+  double total_time = 1 * TimePeriod;
   int num_time_points = static_cast<int>(total_time / sampling_interval) + 1;
   
   Eigen::VectorXd times(num_time_points);
