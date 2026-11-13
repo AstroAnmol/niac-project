@@ -11,6 +11,8 @@ SCRIPTS=(
     "$SCRIPTS_DIR/plot_debris.py"
     "$SCRIPTS_DIR/plot_oe_analysis.py"
     "$SCRIPTS_DIR/plot_velocity_analysis.py"
+    "$SCRIPTS_DIR/plot_debris_detection_density.py"
+    "$SCRIPTS_DIR/plot_detection_density_maps.py"
 )
 
 # Run each script sequentially

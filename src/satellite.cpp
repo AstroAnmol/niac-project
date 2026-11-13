@@ -25,7 +25,8 @@ Satellite::Satellite() {
     sat_z_size = 2.0*0.0001;   // 20 centimeters (2U)
 
     // boom length for sensors
-    boom_length = 0.001; // 1 meter
+    // boom_length = 0.001; // 1 meter
+    boom_length = 0.1; // 100 meter
     detection_freq = Constants::DETECTION_FREQ; // 1000 Hz
     detections = 0;
 
