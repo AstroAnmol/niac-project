@@ -52,6 +52,12 @@ int main() {
   output_file << "Boom angles: " << boom_angles.transpose() << "\n";
   boom_angles = boom_angles* M_PI / 180.0; // Convert to radians
 
+  // Boom lengths in km [boom1, boom2, boom3, boom4]; each boom can have its own length.
+  // (To search over lengths and angles automatically, use run_boom_sweep.py.)
+  Eigen::Vector4d boom_lengths;
+  boom_lengths << 0.1, 0.1, 0.1, 0.1; // 100 m each (previous fixed value)
+  output_file << "Boom lengths (km): " << boom_lengths.transpose() << "\n";
+
   // Debris parameters
 
   // Generate Debris Samples and Simulate Detections!
@@ -136,7 +142,7 @@ int main() {
     // Create Satellite Object
     Satellite sat;
     sat.set_orbit(o);
-    sat.set_sensor_vectors(boom_angles);
+    sat.set_boom_config(boom_lengths, boom_angles);
     sat.set_soliton_params(soliton_params);
     
     output_file << "Satellite state: R=(" << rx << ", " << ry << ", " << rz 

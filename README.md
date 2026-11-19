@@ -127,6 +127,45 @@ python3 scripts/analyze_detections.py
 python3 scripts/plot_debris.py
 ```
 
+## Boom Formation Sweep
+
+Finds the boom lengths and boom angles (each of the four booms set independently) that give the
+highest average number of detected debris over one orbit, then plots the best formation.
+
+```bash
+python3 run_boom_sweep.py                      # build, sweep, best-case re-run, plots
+python3 run_boom_sweep.py --config my.json     # another settings file
+python3 run_boom_sweep.py --plots-only Results/Sweep_<timestamp>   # only redo the plots
+```
+
+All settings live in `sweep_config.json`:
+
+- `booms.all` sets the ranges for every boom: `length_km`, `polar_deg` (angle from the velocity
+  direction, 0 = forward, 90 = sideways, 180 = backward) and `azimuth_deg` (0 = toward the corner's
+  Z side, 90 = toward its Y side). `booms.boom1` to `booms.boom4` override a range for one boom.
+  A range is a list `[a, b, c]`, one number, or `{"start": a, "stop": b, "step": s}`.
+- `same_config_all_booms: true` makes all four booms share one length and angle pair.
+- `simulation` holds the orbit, debris and timing settings (defaults match `src/main.cpp`).
+- `plot_scripts` lists which scripts in `scripts/` to run on the best case; `plot_time_points`
+  picks `"all"`, `"best"` or a list of time-point indices.
+
+How it works (`tools/boom_sweep.cpp`): the outer loop runs over boom-length combinations and the
+inner loop over angle combinations; a configuration replaces the current best whenever its
+orbit-averaged detection count is higher. All configurations see the same seeded debris at each
+time point. Because one boom's hits do not depend on the other booms, each boom option is
+simulated once and the configurations are scored from those results. Configurations that provably
+cannot beat the current best are skipped, so the best found is the same as checking every
+configuration one by one (`"verify_exhaustive": true` checks this on small grids). The best
+configuration is then re-run with the normal simulation, and the two counts are compared.
+
+Output in `Results/Sweep_<timestamp>/`: `best_config.json`, `formation_geometry.png`,
+`top_configs.csv`, `single_boom_options.csv`, `sweep_log.txt`, the best case's `Debris_*`/`Sim_*`
+folders (one per time point, suffix `_tpNNN`), and the selected plots.
+
+The detection check now finds the step where the soliton shell passes each sensor by binary search
+instead of testing every time step (`src/detection_core.cpp`). It gives the same hits as before
+(`make test_fast_scan && ./bin/test_fast_scan` compares the two) and is much faster.
+
 ## Output Files
 
 Simulations generate results in the `Results/` directory with timestamped folders:
