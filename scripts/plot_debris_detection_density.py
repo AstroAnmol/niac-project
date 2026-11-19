@@ -140,7 +140,7 @@ def plot_samples(target_dir=None, save=False, hide_zero=False, zero_color='#3449
                    c=zero_color, s=1, alpha=0.25, depthshade=False,
                    label=f'0 detections ({len(undetected_df)} locations)')
 
-    # Light orange (few detections) -> orange -> dark red (many detections)
+    # Light orange (few detections) -> orange to dark red (many detections)
     det_cmap = LinearSegmentedColormap.from_list(
         'det_density', ['#fdd49e', '#fc8d59', '#d7301f', '#7f0000'])
     max_per_loc = int(unique_df['n_debris'].max()) if len(unique_df) else 1

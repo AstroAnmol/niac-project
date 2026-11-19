@@ -31,10 +31,6 @@ import matplotlib.pyplot as plt
 
 NUM_HEADINGS = 72  # debris generated with 72 sequential heading angles
 
-
-# ---------------------------------------------------------------------------
-# Loading (same logic as the existing plotting script)
-# ---------------------------------------------------------------------------
 def get_latest_sim_dir(results_dir, target_dir=None):
     if target_dir is None:
         dirs = glob.glob(os.path.join(results_dir, 'Sim_*'))
@@ -74,9 +70,6 @@ def load_data(sim_dir):
     return df, detected_ids
 
 
-# ---------------------------------------------------------------------------
-# Geometry helpers
-# ---------------------------------------------------------------------------
 def eci_to_body(sat_r, sat_v):
     """Body frame: x along velocity, z toward Earth (nadir), y completes."""
     x = sat_v / np.linalg.norm(sat_v)
@@ -98,10 +91,6 @@ def angle_between_deg(a, b):
 def octant_name(r):
     return "({}, {}, {})".format(*["+" if c >= 0 else "-" for c in r])
 
-
-# ---------------------------------------------------------------------------
-# Statistics helpers
-# ---------------------------------------------------------------------------
 def binned_rate(x, detected, bins, min_count=1):
     """Detection rate per bin with binomial standard error (ignores NaN)."""
     ok = np.isfinite(x)
@@ -137,10 +126,6 @@ def make_bins(x, nbins):
     pad = 1e-9 * (hi - lo)
     return np.linspace(lo - pad, hi + pad, nbins + 1)
 
-
-# ---------------------------------------------------------------------------
-# Main analysis
-# ---------------------------------------------------------------------------
 def analyze(sim_dir, nbins=36, show=False):
     df, detected_ids = load_data(sim_dir)
     if df is None:
@@ -168,7 +153,6 @@ def analyze(sim_dir, nbins=36, show=False):
     det = deb['detected'].to_numpy()
     n_det, n_tot = int(det.sum()), len(det)
 
-    # ---------------- printed statistics ----------------
     print(f"\nSimulation: {sim_dir}")
     print(f"Overall detection rate: {det.mean():.4f}  ({n_det}/{n_tot})\n")
     print(f"{'variable':>14} | {'median det':>11} | {'median undet':>12} | {'point-biserial r':>16}")
@@ -204,7 +188,6 @@ def analyze(sim_dir, nbins=36, show=False):
          'heading_deg', 'octant']].to_csv(out_csv, index=False)
     print(f"\nPer-debris angles saved to: {out_csv}")
 
-    # ---------------- plots ----------------
     fig, ax = plt.subplots(2, 3, figsize=(17, 10))
     overall = det.mean()
 
