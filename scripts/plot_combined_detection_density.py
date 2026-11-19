@@ -33,9 +33,6 @@ from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 import matplotlib.patches as mpatches
 
 
-# ---------------------------------------------------------------------------
-# Reading one snapshot
-# ---------------------------------------------------------------------------
 def read_readme(sim_dir):
     """Return (debris_file, sensor_positions_BF list) from a Sim folder's README.txt."""
     readme = os.path.join(sim_dir, "README.txt")
@@ -102,10 +99,6 @@ def summarize_snapshot(sim_dir):
                         'snapshot': os.path.basename(sim_dir)})
     return out, len(det_ids), sensors
 
-
-# ---------------------------------------------------------------------------
-# Plot
-# ---------------------------------------------------------------------------
 def main():
     ap = argparse.ArgumentParser(description='Combine many Sim folders into one 3D detection-density plot.')
     ap.add_argument('--dirs', default='Results/Sim_*', help='Glob for Sim folders (quote it).')
