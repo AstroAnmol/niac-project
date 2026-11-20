@@ -253,7 +253,7 @@ Contributions are welcome. Please:
 
 ## Author
 
-[Anmol Sikka]
+[Anmol Sikka], [Amrutaa Vibho]
 
 ## Contact
 
@@ -265,4 +265,4 @@ For questions or issues, please open an issue on the repository or contact the m
 
 ---
 
-**Last Updated:** April 29, 2026
+**Last Updated:** November 20th, 2026
