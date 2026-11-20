@@ -85,8 +85,10 @@ def main():
     fig = plt.figure(figsize=(15, 10))
     gs = GridSpec(3, 3, figure=fig, height_ratios=[1, 1, 0.55], width_ratios=[1.35, 1, 1])
     fig.suptitle('Formation Geometry', fontsize=18, fontweight='bold')
+    k = cfg.get('min_sensors_per_detection', 1)
+    rule = 'any sensor' if k == 1 else f'at least {k} different sensors'
     fig.text(0.5, 0.935,
-             f"Best boom configuration: {cfg['avg_detections_per_time_point']:.1f} detected debris per time point "
+             f"Best boom configuration: {cfg['avg_detections_per_time_point']:.1f} debris per time point seen by {rule} "
              f"(average over {cfg['num_time_points']} orbit time points, "
              f"{100 * cfg['detection_fraction']:.2f}% of {cfg['debris_per_time_point']} debris each)",
              ha='center', fontsize=11)
@@ -110,8 +112,10 @@ def main():
     ax3.quiver(0, 0, 0, 0, 0, span * 0.6, color='dimgrey', arrow_length_ratio=0.1, lw=1.2)
     ax3.text(0, 0, span * 0.65, 'nadir', fontsize=9, color='dimgrey')
     ax3.set_xlim(-span, span)
-    ax3.set_ylim(-span, span)
-    ax3.set_zlim(span, -span)  # nadir drawn downward
+    # Flip BOTH y and z: nadir drawn downward without mirroring the right-handed body frame
+    # (flipping only z would show a mirror image, with +y on the wrong side)
+    ax3.set_ylim(span, -span)
+    ax3.set_zlim(span, -span)
     ax3.set_xlabel('X along velocity (m)')
     ax3.set_ylabel('Y cross-track (m)')
     ax3.set_zlabel('Z nadir (m)')
@@ -124,13 +128,17 @@ def main():
     ax3.set_title('3D view (body frame)', fontsize=11)
 
     # --- projections -----------------------------------------------------------------------
-    draw_projection(fig.add_subplot(gs[0, 1]), booms, 0, 1, labels, 'Top view (X-Y)')
+    # Each panel is a true (unmirrored) view; the title says where you are looking from.
+    axt_ = fig.add_subplot(gs[0, 1])
+    draw_projection(axt_, booms, 0, 1, labels, 'Top view (X-Y), looking down from zenith')
+    axt_.invert_yaxis()   # +Y (satellite's right) drawn downward when seen from above
     axz = fig.add_subplot(gs[0, 2])
-    draw_projection(axz, booms, 0, 2, labels, 'Side view (X-Z), nadir down')
-    axz.invert_yaxis()
+    draw_projection(axz, booms, 0, 2, labels, 'Side view (X-Z), seen from the +Y (right) side')
+    axz.invert_yaxis()    # nadir down
     axf = fig.add_subplot(gs[1, 1])
-    draw_projection(axf, booms, 1, 2, labels, 'Front view (Y-Z), looking back along -X')
-    axf.invert_yaxis()
+    draw_projection(axf, booms, 1, 2, labels, 'Front view (Y-Z), satellite flying toward you')
+    axf.invert_xaxis()    # facing the satellite, its right (+Y) is on your left
+    axf.invert_yaxis()    # nadir down
 
     # detections per time point for the best configuration
     axd = fig.add_subplot(gs[1, 2])
@@ -145,6 +153,8 @@ def main():
         axd.set_title('Detections along the orbit', fontsize=10)
         axd.legend(fontsize=8)
         axd.grid(alpha=0.3)
+    else:
+        axd.axis('off')
 
     # --- table -----------------------------------------------------------------------------
     axt = fig.add_subplot(gs[2, :])
@@ -154,10 +164,10 @@ def main():
         s = np.array(b['sensor_BF_km'], float) * 1000.0
         rows.append([f"Boom {b['boom']}", f"{1000 * b['length_km']:.1f}", f"{b['polar_deg']:.2f}",
                      f"{b['azimuth_deg']:.2f}", f"[{s[0]:.1f}, {s[1]:.1f}, {s[2]:.1f}]",
-                     f"{b.get('avg_detections_this_boom_alone', float('nan')):.1f}"])
+                     f"{b.get('avg_debris_seen_by_this_sensor', b.get('avg_detections_this_boom_alone', float('nan'))):.1f}"])
     tbl = axt.table(cellText=rows,
                     colLabels=['Boom', 'Length (m)', 'Polar from +X (deg)', 'Azimuth (deg)',
-                               'Sensor position [x, y, z] (m)', 'Avg detections, this boom alone'],
+                               'Sensor position [x, y, z] (m)', 'Avg debris this sensor sees'],
                     bbox=[0, 0.28, 1, 0.72], cellLoc='center')
     tbl.auto_set_font_size(False)
     tbl.set_fontsize(10)

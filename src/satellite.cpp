@@ -588,8 +588,8 @@ int Satellite::detection_sim(int no_of_samples, double search_radius_km, double 
 
     std::vector<DetectionResult> results = detection_sim(debris_samples, final_time);
     std::cout << "\n============================================\n";
-    std::cout << "Simulation Complete. Detections found: "
-              << results.size() << " out of " << debris_samples.rows()-1 << "\n";
+    std::cout << "Simulation Complete. Detections found (seen by >= " << min_sensors_per_detection << " sensors): "
+              << results.size() << " out of " << debris_samples.rows() << "\n";
     std::cout << "============================================\n";
     save_detection_results(results, filename_debris);
     return static_cast<int>(results.size());
@@ -617,7 +617,7 @@ int Satellite::detection_sim(const std::string& debris_filename, double final_ti
 
     std::vector<DetectionResult> results = detection_sim(debris_samples_trimmed, final_time);
     std::cout << "\n============================================\n";
-    std::cout << "Simulation Complete. Detections found: "
+    std::cout << "Simulation Complete. Detections found (seen by >= " << min_sensors_per_detection << " sensors): "
               << results.size() << " out of " << debris_samples_trimmed.rows() << "\n";
     std::cout << "============================================\n";
     save_detection_results(results, debris_filename);
@@ -679,7 +679,13 @@ std::vector<DetectionResult> Satellite::detection_sim(Eigen::MatrixXd debris_sam
                     if (k >= start_idx && k < end_idx) detections.push_back({sensor_id, ps.t[k]});
             }
 
-            if (!detections.empty()) {
+            // Detection rule: the soliton must be seen by at least `min_sensors_per_detection`
+            // DIFFERENT sensors (several time steps on the same sensor still count as one sensor)
+            bool seen_by[4] = {false, false, false, false};
+            for (const auto& ev : detections) seen_by[ev.sensor_id] = true;
+            const int n_sensors = seen_by[0] + seen_by[1] + seen_by[2] + seen_by[3];
+
+            if (!detections.empty() && n_sensors >= min_sensors_per_detection) {
                 // same ordering as the old step-by-step loop: by time, then sensor
                 std::sort(detections.begin(), detections.end(), [](const DetectionEvent& a, const DetectionEvent& b) {
                     return (a.time != b.time) ? (a.time < b.time) : (a.sensor_id < b.sensor_id);
@@ -751,7 +757,8 @@ void Satellite::save_detection_results(const std::vector<DetectionResult>& resul
 
     readmefile << "--- Detection Parameters ---\n";
     readmefile << "Detection Frequency (Hz): " << detection_freq << "\n";
-    readmefile << "Wake Plane Angle (deg): " << (plane_angle * 180.0 / M_PI) << "\n\n";
+    readmefile << "Wake Plane Angle (deg): " << (plane_angle * 180.0 / M_PI) << "\n";
+    readmefile << "Minimum sensors per detection: " << min_sensors_per_detection << "\n\n";
     readmefile << "Debris file used for detection sim: " << debris_filename << "\n\n";
 
     readmefile << "--- Soliton Parameters ---\n";

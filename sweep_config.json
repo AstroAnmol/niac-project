@@ -37,6 +37,9 @@
   },
   "same_config_all_booms": false,
 
+  "_detection_rule": "A debris piece only counts as detected when at least this many DIFFERENT sensors see its soliton (1 = any sensor, the old rule).",
+  "min_sensors_per_detection": 2,
+
   "output_root": "Results",
   "write_best_case": true,
   "top_configs_to_save": 100,

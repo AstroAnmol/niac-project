@@ -6,6 +6,7 @@
 #include <utility>
 #include <string>
 #include <cstdint>
+#include <algorithm>
 #include "orbit.h"
 #include "soliton.h"
 
@@ -67,6 +68,13 @@ public:
      *        start within the same second don't overwrite each other
      */
     void set_run_tag(const std::string& tag) { run_tag = tag; }
+
+    /**
+     * @brief A debris piece only counts as detected when at least this many DIFFERENT
+     *        sensors see its soliton (default 2). Set to 1 for the old "any sensor" rule.
+     */
+    void set_min_sensors_per_detection(int n) { min_sensors_per_detection = std::max(1, std::min(4, n)); }
+    int get_min_sensors_per_detection() const { return min_sensors_per_detection; }
 
     /**
      * @brief Unit vector of boom `boom` (0-3) in body frame for polar angle from +x and
@@ -183,6 +191,7 @@ private:
 
     // output location / naming
     std::string output_root = "Results";
+    int min_sensors_per_detection = 2;
     std::string run_tag;
     std::string make_timestamp() const;
     void update_sensor_positions();

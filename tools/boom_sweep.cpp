@@ -139,10 +139,28 @@ struct MaskStore {
     size_t words() const { return (nbits + 63) / 64; }
 };
 
-static inline u64 popcount_union4(const std::vector<u64>& a, const std::vector<u64>& b,
-                                  const std::vector<u64>& c, const std::vector<u64>& d, size_t W) {
+// Detection rule: a debris piece counts when at least `k` of the four booms' sensors see it.
+// Given one 64-bit word per boom (bit = "this sensor saw that debris"), return the word of
+// debris seen by at least k sensors.
+static inline u64 at_least_k(int k, u64 a, u64 b, u64 c, u64 d) {
+    switch (k) {
+        case 1:  return a | b | c | d;                                  // any sensor
+        case 2:  return (a & b) | (c & d) | ((a | b) & (c | d));        // any two sensors
+        case 3:  return (a & b & (c | d)) | (c & d & (a | b));          // any three sensors
+        default: return a & b & c & d;                                  // all four
+    }
+}
+
+static inline u64 popcount_at_least_k(int k, const std::vector<u64>& a, const std::vector<u64>& b,
+                                      const std::vector<u64>& c, const std::vector<u64>& d, size_t W) {
     u64 n = 0;
-    for (size_t w = 0; w < W; ++w) n += __builtin_popcountll(a[w] | b[w] | c[w] | d[w]);
+    for (size_t w = 0; w < W; ++w) n += __builtin_popcountll(at_least_k(k, a[w], b[w], c[w], d[w]));
+    return n;
+}
+
+static inline u64 popcount_intersect2(const std::vector<u64>& a, const std::vector<u64>& b, size_t W) {
+    u64 n = 0;
+    for (size_t w = 0; w < W; ++w) n += __builtin_popcountll(a[w] & b[w]);
     return n;
 }
 
@@ -152,11 +170,11 @@ static inline u64 popcount_union2(const std::vector<u64>& a, const std::vector<u
     return n;
 }
 
-static u64 popcount_union4_range(const std::vector<u64>* m[4], u64 bit0, u64 bit1) {
+static u64 popcount_at_least_k_range(int k, const std::vector<u64>* m[4], u64 bit0, u64 bit1) {
     u64 n = 0;
     for (u64 bit = bit0; bit < bit1;) {
         size_t w = bit >> 6;
-        u64 word = m[0]->at(w) | m[1]->at(w) | m[2]->at(w) | m[3]->at(w);
+        u64 word = at_least_k(k, m[0]->at(w), m[1]->at(w), m[2]->at(w), m[3]->at(w));
         u64 lo = bit & 63;
         u64 hi = std::min<u64>(64, lo + (bit1 - bit));
         u64 mask = (hi == 64 ? ~u64(0) : ((u64(1) << hi) - 1)) & ~((u64(1) << lo) - 1);
@@ -203,6 +221,8 @@ int main(int argc, char** argv) {
     const double max_memory_gb = cfg.get<double>("max_memory_gb", 6.0);
     const std::string output_root = cfg.get<std::string>("output_root", "Results");
     const int top_n = cfg.get<int>("top_configs_to_save", 100);
+    // A debris piece counts as detected only if at least this many DIFFERENT sensors see it
+    const int min_sensors = std::max(1, std::min(4, cfg.get<int>("min_sensors_per_detection", 2)));
 
     // ---- boom option grids -----------------------------------------------------------------
     Satellite geom;  // only used for corner positions / boom directions
@@ -270,6 +290,8 @@ int main(int argc, char** argv) {
 #endif
         o << "Debris per time point: " << num_samples << " locations x " << num_headings << " headings = "
           << (long long)num_samples * num_headings << " (seed " << seed << ")\n"
+          << "Detection rule: a debris piece counts when at least " << min_sensors
+          << " different sensor(s) see its soliton\n"
           << (same_all ? "Mode: all four booms share the same length and angles (mirrored by corner)\n"
                        : "Mode: every boom varied independently\n");
         for (int b = 0; b < 4; ++b) {
@@ -431,14 +453,14 @@ int main(int argc, char** argv) {
     const std::vector<u64> zero(Wc, 0);
     auto mask = [&](int b, int u) -> const std::vector<u64>& { return store.masks[b][u]; };
     auto eval = [&](const int u[4]) -> u64 {
-        return popcount_union4(mask(0, u[0]), mask(1, u[1]), mask(2, u[2]), mask(3, u[3]), Wc);
+        return popcount_at_least_k(min_sensors, mask(0, u[0]), mask(1, u[1]), mask(2, u[2]), mask(3, u[3]), Wc);
     };
     auto avg = [&](u64 total) { return double(total) / n_tp; };
 
     int Kb[4];
     for (int b = 0; b < 4; ++b) Kb[b] = (int)store.masks[b].size();
 
-    // single-boom counts
+    // single-boom hit counts (debris this boom's sensor sees on its own)
     std::vector<std::vector<u64>> single(4);
     for (int b = 0; b < 4; ++b) {
         single[b].resize(Kb[b]);
@@ -446,25 +468,51 @@ int main(int argc, char** argv) {
         for (int u = 0; u < Kb[b]; ++u) single[b][u] = popcount_union2(mask(b, u), zero, Wc);
     }
 
-    // pair-union counts for the upper bound: pairs (0,1)(2,3) (0,2)(1,3) (0,3)(1,2)
+    // Pair counts for the upper bound: union |X u Y| and overlap |X n Y| for every pair of booms
     const int pairs[6][2] = {{0, 1}, {2, 3}, {0, 2}, {1, 3}, {0, 3}, {1, 2}};
-    std::vector<std::vector<u64>> pairc(6);
+    int pair_id[4][4];
+    for (int p = 0; p < 6; ++p) { pair_id[pairs[p][0]][pairs[p][1]] = p; pair_id[pairs[p][1]][pairs[p][0]] = p; }
+    std::vector<std::vector<u64>> pair_union(6), pair_overlap(6);
     if (!same_all) {
         for (int p = 0; p < 6; ++p) {
             int b0 = pairs[p][0], b1 = pairs[p][1];
-            pairc[p].assign((size_t)Kb[b0] * Kb[b1], 0);
+            pair_union[p].assign((size_t)Kb[b0] * Kb[b1], 0);
+            pair_overlap[p].assign((size_t)Kb[b0] * Kb[b1], 0);
             #pragma omp parallel for collapse(2) schedule(dynamic)
             for (int u0 = 0; u0 < Kb[b0]; ++u0)
-                for (int u1 = 0; u1 < Kb[b1]; ++u1)
-                    pairc[p][(size_t)u0 * Kb[b1] + u1] = popcount_union2(mask(b0, u0), mask(b1, u1), Wc);
+                for (int u1 = 0; u1 < Kb[b1]; ++u1) {
+                    pair_union[p][(size_t)u0 * Kb[b1] + u1] = popcount_union2(mask(b0, u0), mask(b1, u1), Wc);
+                    pair_overlap[p][(size_t)u0 * Kb[b1] + u1] = popcount_intersect2(mask(b0, u0), mask(b1, u1), Wc);
+                }
         }
     }
+    auto U = [&](const int u[4], int x, int y) -> u64 {   // |boom x u boom y|
+        int p = pair_id[x][y], b0 = pairs[p][0], b1 = pairs[p][1];
+        return pair_union[p][(size_t)u[b0] * Kb[b1] + u[b1]];
+    };
+    auto I = [&](const int u[4], int x, int y) -> u64 {   // |boom x n boom y|
+        int p = pair_id[x][y], b0 = pairs[p][0], b1 = pairs[p][1];
+        return pair_overlap[p][(size_t)u[b0] * Kb[b1] + u[b1]];
+    };
+    // Highest score a configuration could possibly reach (never below its true score, so
+    // skipping configurations whose bound can't beat the best never loses the real best).
+    // Split the booms into two pairs {a,b},{c,d}:
+    //   seen by >=1 sensor  <=  |a u b| + |c u d|
+    //   seen by >=2 sensors <=  |a n b| + |c n d| + (seen once in each pair)
+    //                           where "once in each pair" <= min(|a u b|, |c u d|, |a n c|+|a n d|+|b n c|+|b n d|)
+    //   seen by >=3 or 4 sensors is a subset of >=2, so the >=2 bound also holds.
+    const int splits[3][4] = {{0, 1, 2, 3}, {0, 2, 1, 3}, {0, 3, 1, 2}};
     auto bound = [&](const int u[4]) -> u64 {
         u64 best = ~u64(0);
-        for (int q = 0; q < 3; ++q) {
-            const int pA = 2 * q, pB = 2 * q + 1;
-            u64 v = pairc[pA][(size_t)u[pairs[pA][0]] * Kb[pairs[pA][1]] + u[pairs[pA][1]]] +
-                    pairc[pB][(size_t)u[pairs[pB][0]] * Kb[pairs[pB][1]] + u[pairs[pB][1]]];
+        for (const auto& sp : splits) {
+            const int a = sp[0], b = sp[1], c = sp[2], d = sp[3];
+            u64 v;
+            if (min_sensors == 1) {
+                v = U(u, a, b) + U(u, c, d);
+            } else {
+                u64 cross = I(u, a, c) + I(u, a, d) + I(u, b, c) + I(u, b, d);
+                v = I(u, a, b) + I(u, c, d) + std::min({U(u, a, b), U(u, c, d), cross});
+            }
             best = std::min(best, v);
         }
         return best;
@@ -601,13 +649,13 @@ int main(int argc, char** argv) {
     {
         const std::vector<u64>* m[4] = {&mask(0, best_u[0]), &mask(1, best_u[1]), &mask(2, best_u[2]), &mask(3, best_u[3])};
         for (int j = 0; j < n_tp; ++j)
-            best_per_tp[j] = (long long)popcount_union4_range(m, store.tp_bit_offset[j], store.tp_bit_offset[j + 1]);
+            best_per_tp[j] = (long long)popcount_at_least_k_range(min_sensors, m, store.tp_bit_offset[j], store.tp_bit_offset[j + 1]);
     }
 
     // ---- write tables --------------------------------------------------------------------
     {
         std::ofstream f(sweep_dir + "/single_boom_options.csv");
-        f << "boom,length_km,polar_deg,azimuth_deg,avg_detections_this_boom_alone\n";
+        f << "boom,length_km,polar_deg,azimuth_deg,avg_debris_seen_by_this_sensor\n";
         for (int b = 0; b < 4; ++b) {
             const BoomGrid& g = *gb[b];
             for (int raw = 0; raw < g.nL() * g.nA(); ++raw) {
@@ -644,6 +692,7 @@ int main(int argc, char** argv) {
         j.put("debris_per_time_point", (long long)num_samples * num_headings);
         j.put("detection_fraction", double(best_value) / std::max<long long>(1, total_debris));
         j.put("same_config_all_booms", same_all);
+        j.put("min_sensors_per_detection", min_sensors);
         j.put("configurations_in_grid", raw_counter);
         pt::ptree booms;
         for (int b = 0; b < 4; ++b) {
@@ -661,7 +710,7 @@ int main(int argc, char** argv) {
             }
             bt.add_child("corner_BF_km", cn);
             bt.add_child("sensor_BF_km", sn);
-            bt.put("avg_detections_this_boom_alone", avg(single[b][best_u[b]]));
+            bt.put("avg_debris_seen_by_this_sensor", avg(single[b][best_u[b]]));
             booms.push_back({"", bt});
         }
         j.add_child("booms", booms);
@@ -682,12 +731,12 @@ int main(int argc, char** argv) {
     {
         std::ostringstream o;
         o << "\n=== BEST CONFIGURATION ===\n"
-          << "Average detections per time point: " << avg(best_value) << "  (" << best_value << " over "
+          << "Average detections per time point (seen by >= " << min_sensors << " sensors): " << avg(best_value) << "  (" << best_value << " over "
           << n_tp << " time points, " << std::setprecision(4)
           << 100.0 * best_value / std::max<long long>(1, total_debris) << "% of debris)\n";
         for (int b = 0; b < 4; ++b)
             o << "  Boom " << b + 1 << ": length " << fmt(best_L[b]) << " km, polar " << fmt(gb[b]->angles[best_ai[b]].first)
-              << " deg, azimuth " << fmt(gb[b]->angles[best_ai[b]].second) << " deg  (alone: avg "
+              << " deg, azimuth " << fmt(gb[b]->angles[best_ai[b]].second) << " deg  (its sensor sees avg "
               << fmt(avg(single[b][best_u[b]])) << ")\n";
         say(o.str());
     }
@@ -710,6 +759,7 @@ int main(int argc, char** argv) {
             sat.set_soliton_params(soliton_params);
             sat.set_debris_seed(seed, (u64)j);
             sat.set_output_root(sweep_dir);
+            sat.set_min_sensors_per_detection(min_sensors);
             std::ostringstream tag;
             tag << "tp" << std::setw(3) << std::setfill('0') << j;
             sat.set_run_tag(tag.str());

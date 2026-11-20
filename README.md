@@ -145,6 +145,9 @@ All settings live in `sweep_config.json`:
   Z side, 90 = toward its Y side). `booms.boom1` to `booms.boom4` override a range for one boom.
   A range is a list `[a, b, c]`, one number, or `{"start": a, "stop": b, "step": s}`.
 - `same_config_all_booms: true` makes all four booms share one length and angle pair.
+- `min_sensors_per_detection` (default 2): a debris piece only counts as detected when at least
+  this many different sensors see its soliton. 1 gives the old "any sensor" rule. The same rule
+  is used by `bin/runner` (set in `src/main.cpp`) and by `Satellite::set_min_sensors_per_detection`.
 - `simulation` holds the orbit, debris and timing settings (defaults match `src/main.cpp`).
 - `plot_scripts` lists which scripts in `scripts/` to run on the best case; `plot_time_points`
   picks `"all"`, `"best"` or a list of time-point indices.

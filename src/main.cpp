@@ -58,6 +58,10 @@ int main() {
   boom_lengths << 0.1, 0.1, 0.1, 0.1; // 100 m each (previous fixed value)
   output_file << "Boom lengths (km): " << boom_lengths.transpose() << "\n";
 
+  // A debris piece counts as detected only when at least this many DIFFERENT sensors see it
+  const int min_sensors_per_detection = 2; // 1 = any sensor (old rule)
+  output_file << "Minimum sensors per detection: " << min_sensors_per_detection << "\n";
+
   // Debris parameters
 
   // Generate Debris Samples and Simulate Detections!
@@ -143,6 +147,7 @@ int main() {
     Satellite sat;
     sat.set_orbit(o);
     sat.set_boom_config(boom_lengths, boom_angles);
+    sat.set_min_sensors_per_detection(min_sensors_per_detection);
     sat.set_soliton_params(soliton_params);
     
     output_file << "Satellite state: R=(" << rx << ", " << ry << ", " << rz 
