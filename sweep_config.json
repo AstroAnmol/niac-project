@@ -5,7 +5,7 @@
     "A range is a list [a, b, c], a single number, or {\"start\": a, \"stop\": b, \"step\": s} (stop included).",
     "polar_deg   = angle of the boom from the velocity direction (+X): 0 = forward, 90 = sideways, 180 = backward.",
     "azimuth_deg = rotation around +X inside the boom's own corner: 0 = toward its Z side (nadir/zenith), 90 = toward its Y side.",
-    "  The four old cases: [0, any] = +X, [90, 90] = +Y, [90, 0] = +Z, [54.7356, 45] = tetrahedral.",
+    "  Reference cases: [0, any] = +X, [90, 90] = +Y, [90, 0] = +Z, [54.7356, 45] = tetrahedral.",
     "booms.all applies to every boom; booms.boom1 ... boom4 override single settings for one boom.",
     "same_config_all_booms = true: all four booms share one length and one angle pair (mirrored to their corners).",
     "Number of configurations = product over booms of (number of lengths x number of polar x number of azimuth)."
@@ -37,7 +37,7 @@
   },
   "same_config_all_booms": false,
 
-  "_detection_rule": "A debris piece only counts as detected when at least this many DIFFERENT sensors see its soliton (1 = any sensor, the old rule).",
+  "_detection_rule": "A debris piece only counts as detected when at least this many DIFFERENT sensors see its soliton (1 = any sensor).",
   "min_sensors_per_detection": 2,
 
   "output_root": "Results",

@@ -71,7 +71,7 @@ public:
 
     /**
      * @brief A debris piece only counts as detected when at least this many DIFFERENT
-     *        sensors see its soliton (default 2). Set to 1 for the old "any sensor" rule.
+     *        sensors see its soliton (default 2). Set to 1 for the "any sensor" rule.
      */
     void set_min_sensors_per_detection(int n) { min_sensors_per_detection = std::max(1, std::min(4, n)); }
     int get_min_sensors_per_detection() const { return min_sensors_per_detection; }

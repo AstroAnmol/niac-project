@@ -93,7 +93,7 @@ def main():
              f"{100 * cfg['detection_fraction']:.2f}% of {cfg['debris_per_time_point']} debris each)",
              ha='center', fontsize=11)
 
-    # --- 3D view ---------------------------------------------------------------------------
+    # 3D view
     ax3 = fig.add_subplot(gs[0:2, 0], projection='3d')
     pts = [np.zeros(3)]
     for b, col in zip(booms, BOOM_COLORS):
@@ -127,7 +127,7 @@ def main():
     ax3.legend(loc='upper left', fontsize=8)
     ax3.set_title('3D view (body frame)', fontsize=11)
 
-    # --- projections -----------------------------------------------------------------------
+    # projections
     # Each panel is a true (unmirrored) view; the title says where you are looking from.
     axt_ = fig.add_subplot(gs[0, 1])
     draw_projection(axt_, booms, 0, 1, labels, 'Top view (X-Y), looking down from zenith')
@@ -156,7 +156,7 @@ def main():
     else:
         axd.axis('off')
 
-    # --- table -----------------------------------------------------------------------------
+    # table
     axt = fig.add_subplot(gs[2, :])
     axt.axis('off')
     rows = []

@@ -1,4 +1,4 @@
-// Compares the fast shell search against the original step-by-step scan.
+// Compares the fast shell search against a full step-by-step scan.
 // Usage: ./bin/test_fast_scan [num_locations] [final_time_s]
 #define _USE_MATH_DEFINES
 #include "detection_core.h"

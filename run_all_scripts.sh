@@ -35,9 +35,7 @@ FAILED=()
 for sim in "$HOLD"/Sim_*; do
     [ -d "$sim" ] || { echo "No Sim_* folders found in $RESULTS_DIR"; exit 1; }
     name=$(basename "$sim")
-    echo "=============================="
     echo "Simulation: $name"
-    echo "=============================="
     mv "$sim" "$RESULTS_DIR"/
 
     # Run each script sequentially on this simulation
@@ -52,7 +50,6 @@ for sim in "$HOLD"/Sim_*; do
                 break   # skip remaining scripts for this sim, go to next sim
             fi
             echo "$script completed successfully."
-            echo "---"
         fi
     done
 

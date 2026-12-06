@@ -57,7 +57,7 @@ PropState make_prop_state(const Eigen::ArrayXXd& fs) {
         ps.t[k] = fs(k, 0);
         Eigen::Vector3d sat_pos = fs.row(k).segment<3>(8);
         Eigen::Vector3d sat_vel = fs.row(k).segment<3>(11);
-        // Same attitude construction as the original detection loop
+        // Same attitude construction as Satellite::BF_to_ECI
         Eigen::Vector3d sat_x_BF = (sat_vel.norm() != 0) ? sat_vel.normalized() : Eigen::Vector3d(1.0, 0.0, 0.0);
         Eigen::Vector3d sat_z_BF = (sat_pos.norm() != 0) ? (-sat_pos).normalized() : Eigen::Vector3d(0.0, 0.0, 1.0);
         Eigen::Vector3d sat_y_BF = sat_z_BF.cross(sat_x_BF);

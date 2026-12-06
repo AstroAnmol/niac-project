@@ -71,7 +71,7 @@ def run_sweep(config_path, threads):
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
     sweep_dir = None
     quiet_prefixes = ('Debris samples saved', 'Propagating satellite', 'Reading future state', 'Simulating detections',
-                      'Detection results saved', 'Simulation metadata saved', '=====', 'Simulation Complete')
+                      'Detection results saved', 'Simulation metadata saved', 'Simulation Complete')
     for line in proc.stdout:
         if line.startswith('SWEEP_DIR='):
             sweep_dir = line.strip().split('=', 1)[1]
@@ -122,7 +122,7 @@ def make_plots(sweep_dir, cfg):
     per_snapshot = [s for s in wanted if s in PER_SNAPSHOT or (s not in WHOLE_ORBIT and s.endswith('.py'))]
     per_snapshot = [s for s in per_snapshot if os.path.exists(os.path.join(SCRIPTS, s))]
     for d in snap:
-        print(f'\n===== {os.path.basename(d)} =====')
+        print(f'\n{os.path.basename(d)}:')
         for s in per_snapshot:
             args = PER_SNAPSHOT.get(s, lambda x: ['--dir', x])(d)
             if run([sys.executable, os.path.join(SCRIPTS, s), *args], env) != 0:
@@ -155,7 +155,7 @@ def main():
 
     failures = make_plots(sweep_dir, cfg)
 
-    print('\n')
+    print('\n' + '=' * 60)
     print(f'Sweep folder: {sweep_dir}')
     print(f'  best_config.json         best lengths/angles + detections per time point')
     print(f'  formation_geometry.png   picture of the best formation')

@@ -10,8 +10,8 @@
 // whenever the soliton front moves faster than the sensor (v_sol * dt > sensor step).
 // Then the shell is crossed exactly once, so the steps inside the shell form one
 // contiguous block that a binary search finds directly instead of scanning all steps.
-// Each candidate step is then checked with the original Soliton::within_soliton_shell,
-// so the result is the same set of steps the old full scan found. When the condition
+// Each candidate step is then checked with Soliton::within_soliton_shell,
+// so the result is the same set of steps a full scan finds. When the condition
 // does not hold for a debris piece, the code falls back to scanning every step.
 
 #include <eigen-5.0.0/Eigen/Dense>
@@ -22,7 +22,7 @@
 struct PropState {
     std::vector<double> t;                 // time of each step (s)
     std::vector<Eigen::Vector3d> pos;      // satellite ECI position per step (km)
-    std::vector<Eigen::Matrix3d> R;        // body->ECI rotation per step (same as old detection loop)
+    std::vector<Eigen::Matrix3d> R;        // body->ECI rotation per step (same construction as Satellite::BF_to_ECI)
     double max_dpos = 0.0;                 // max |pos_{k+1} - pos_k|
     double max_dR = 0.0;                   // max Frobenius norm of R_{k+1} - R_k
     double min_dt = 0.0;                   // smallest time step
@@ -41,14 +41,14 @@ PropState make_prop_state(const Eigen::ArrayXXd& future_state);
 int sensor_hit_steps(Soliton& soliton, const PropState& ps, const Eigen::Vector3d& sensor_BF,
                      std::vector<int>* hits = nullptr, bool* fell_back = nullptr);
 
-// The original detection loop only looks at steps within +/- one `cadence` of the coarse
+// The detection loop only looks at steps within +/- one `cadence` of the coarse
 // closest approach between the satellite and the soliton centre, and skips debris whose
 // closest approach is beyond 12 km. Returns false when the debris is skipped; otherwise
 // sets the step window [start_idx, end_idx).
 bool detection_window(const PropState& ps, const Eigen::Vector3d& debris_pos, const Eigen::Vector3d& sol_vel,
                       int cadence, int& start_idx, int& end_idx);
 
-// Reference implementation: checks every step (the original algorithm). Used by tests.
+// Reference implementation: checks every step. Used by tests.
 int sensor_hit_steps_full_scan(Soliton& soliton, const PropState& ps, const Eigen::Vector3d& sensor_BF,
                                std::vector<int>* hits = nullptr);
 

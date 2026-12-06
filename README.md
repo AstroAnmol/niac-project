@@ -146,7 +146,7 @@ All settings live in `sweep_config.json`:
   A range is a list `[a, b, c]`, one number, or `{"start": a, "stop": b, "step": s}`.
 - `same_config_all_booms: true` makes all four booms share one length and angle pair.
 - `min_sensors_per_detection` (default 2): a debris piece only counts as detected when at least
-  this many different sensors see its soliton. 1 gives the old "any sensor" rule. The same rule
+  this many different sensors see its soliton. 1 gives the "any sensor" rule. The same rule
   is used by `bin/runner` (set in `src/main.cpp`) and by `Satellite::set_min_sensors_per_detection`.
 - `simulation` holds the orbit, debris and timing settings (defaults match `src/main.cpp`).
 - `plot_scripts` lists which scripts in `scripts/` to run on the best case; `plot_time_points`
@@ -166,7 +166,7 @@ Output in `Results/Sweep_<timestamp>/`: `best_config.json`, `formation_geometry.
 folders (one per time point, suffix `_tpNNN`), and the selected plots.
 
 The detection check now finds the step where the soliton shell passes each sensor by binary search
-instead of testing every time step (`src/detection_core.cpp`). It gives the same hits as before
+instead of testing every time step (`src/detection_core.cpp`). It gives the same hits as testing every step
 (`make test_fast_scan && ./bin/test_fast_scan` compares the two) and is much faster.
 
 ## Output Files
@@ -253,7 +253,7 @@ Contributions are welcome. Please:
 
 ## Author
 
-[Anmol Sikka], [Amrutaa Vibho]
+[Anmol Sikka]
 
 ## Contact
 
@@ -265,4 +265,142 @@ For questions or issues, please open an issue on the repository or contact the m
 
 ---
 
-**Last Updated:** November 20th, 2026
+**Last Updated:** April 29, 2026
+
+---
+
+## September 2026 - December 2026 Updates: Amrutaa Vibho
+
+This section describes how the code works now and how to use it. Where it differs from the sections above (for example default values), this section is current.
+
+### What was added
+
+- **Independent boom geometry**: each of the four booms has its own length as well as its own polar and azimuth angle (`Satellite::set_boom_config(lengths, angles)`).
+- **Boom formation sweep** (`tools/boom_sweep.cpp`, `run_boom_sweep.py`, `sweep_config.json`): searches boom lengths and angles for the formation with the most detections averaged over one orbit, re-runs the best formation through the normal simulation and plots it.
+- **Two-sensor detection rule**: a debris piece only counts as detected when at least `min_sensors_per_detection` different sensors (default 2) see its soliton. Several time steps on the same sensor count as one sensor.
+- **Fast detection search** (`src/detection_core.cpp`): finds the time step at which the soliton shell passes each sensor by binary search instead of testing all 8000 steps. Same hits as testing every step, roughly 30 times faster.
+- **Reproducible debris**: `Satellite::set_debris_seed(seed, snapshot)` always generates the same debris for the same seed and snapshot.
+- **Formation Geometry figure** (`scripts/plot_formation_geometry.py`).
+- **Verification**: `test/test_fast_scan.cpp`, an optional exhaustive check of the sweep, and an automatic check that the sweep and the normal simulation give the same detection counts.
+
+### How a simulation works
+
+1. **Orbit**: the satellite orbit (a = 7121 km, e = 0.063, i = 45°) is propagated over one period (≈ 99.7 min) with J2, and a snapshot is taken every 150 s (40 snapshots).
+2. **Debris**: at each snapshot, 10,000 random locations inside a 0.5 km sphere around the satellite (locations in the wake behind the satellite are excluded), each with 72 velocity headings in the local horizontal plane, giving 720,000 debris pieces. Debris speed is the circular orbital speed at that radius plus small random noise.
+3. **Soliton**: each debris piece emits a soliton, a 1 cm thick spherical shell expanding from the debris position at 1.2 × the debris velocity, limited to a 45° cone and 0.5 km reach.
+4. **Detection**: the satellite is propagated for 0.08 s in 10 µs steps (100 kHz). A sensor sees a soliton when, at some step, it is inside both the cone and the shell. A debris piece is detected when at least `min_sensors_per_detection` different sensors see it.
+5. **Output**: each snapshot writes a `Debris_*` folder (debris samples) and a `Sim_*` folder (`detection_results_*.csv`, `README.txt`).
+
+Body frame used for booms and plots: x = along velocity, z = nadir (towards Earth), y = z × x (the satellite's right). Booms are mounted on the four corners of the front face. Polar angle = angle from +x (0° forward, 90° sideways, 180° backward). Azimuth = roll about x from the corner's z side (0°) towards its y side (90°); the signs follow each boom's corner, so the same angles on all four booms give a symmetric formation.
+
+### Setup (fresh clone)
+
+```bash
+git clone <repo-url> niac-project && cd niac-project
+git checkout <branch>
+sudo apt install build-essential                    # g++ with OpenMP, make
+pip install numpy pandas matplotlib pillow scipy    # scipy optional
+mkdir -p Results                                    # Results/ is git-ignored; bin/runner needs it
+make                                                # builds bin/runner and bin/boom_sweep
+```
+
+Eigen and Boost are included under `include/`. Run `make clean && make` whenever a `.h` file changes.
+
+### Usage
+
+**Boom formation sweep (finds the best formation):**
+
+```bash
+python3 run_boom_sweep.py                                       # build, sweep, best-case re-run, plots
+python3 run_boom_sweep.py --config my_sweep.json                # use another settings file
+python3 run_boom_sweep.py --plots-only Results/Sweep_<time>     # redo plots without re-running
+python3 run_boom_sweep.py --threads 8                           # limit CPU threads
+./bin/boom_sweep sweep_config.json                              # sweep only, no plots
+```
+
+**Single fixed configuration** (boom lengths, angles and detection rule set at the top of `src/main.cpp`):
+
+```bash
+./bin/runner
+```
+
+**Plots for one `Sim_*` folder:**
+
+```bash
+python3 scripts/analyze_detections.py  --dir <Sim folder>
+python3 scripts/generate_debris_oes.py <Sim folder>
+python3 scripts/plot_detection_density_maps.py --dir <Sim folder>
+```
+
+**Plots across all snapshots:**
+
+```bash
+python3 scripts/plot_combined_detection_density.py --dirs "Results/Sweep_<time>/Sim_*" --out combined.png
+python3 scripts/plot_full_orbit_analysis.py --results-dir Results/Sweep_<time>/ --save
+```
+
+**Formation Geometry figure only:**
+
+```bash
+python3 scripts/plot_formation_geometry.py Results/Sweep_<time>
+```
+
+**Tests:**
+
+```bash
+make test_fast_scan && ./bin/test_fast_scan     # fast search vs. full scan, prints PASS/FAIL
+make test_detection && ./bin/test_detection     # single-debris test case
+```
+
+For a quick trial of the sweep, set `"num_samples": 200` and `"sampling_interval_s": 1500` in `sweep_config.json` (about a minute); set them back to 10000 and 150 for real runs.
+
+### sweep_config.json (main settings)
+
+| Key | Default | Meaning |
+|---|---|---|
+| `booms.all.length_km` | `[0.05, 0.1, 0.2]` | Boom lengths tried (km) |
+| `booms.all.polar_deg` | `[0, 45, 54.7356, 90, 135, 180]` | Polar angles tried |
+| `booms.all.azimuth_deg` | `[0, 45, 90]` | Azimuth angles tried |
+| `booms.boom1` … `boom4` | `{}` | Override any range for one boom |
+| `same_config_all_booms` | `false` | All four booms share one length and angle pair |
+| `min_sensors_per_detection` | `2` | Different sensors needed for a detection (1 = any sensor) |
+| `simulation.num_samples` | `10000` | Debris locations per snapshot (× 72 headings) |
+| `simulation.sampling_interval_s` | `150` | Time between snapshots |
+| `simulation.seed` | `20261119` | Debris seed; same seed gives the same debris |
+| `plot_scripts` | 3 scripts | Scripts run on the best formation |
+| `plot_time_points` | `"all"` | `"all"`, `"best"` or a list of snapshot indices |
+| `verify_exhaustive` | `false` | Also check every configuration (small grids only) |
+
+A range can be a list, one number, or `{"start": a, "stop": b, "step": s}`. Number of configurations = product over the four booms of (lengths × polar × azimuth); the default grid is about 8.5 million and takes roughly 15–20 minutes on a laptop.
+
+### How the sweep works
+
+1. Every configuration is tested on the same seeded debris at each of the 40 snapshots.
+2. **Stage 1**: each boom option (length, polar, azimuth) is simulated on its own and the debris its sensor sees are stored as a bitmask. A sensor's hits do not depend on the other booms, so this replaces simulating millions of full configurations.
+3. **Stage 2**: outer loop over boom-length combinations, inner loop over angle combinations. Each configuration's score is the number of debris seen by at least `min_sensors_per_detection` of its four sensors, averaged over the snapshots; it replaces the best whenever it scores higher. Configurations whose upper bound cannot beat the best are skipped, so the result is the same as checking every configuration.
+4. **Best-case re-run**: the best formation is simulated again with the normal `Satellite` code on the same debris, writing `Debris_*_tpNNN` and `Sim_*_tpNNN` folders. Its counts are compared with the sweep's (`best_case_check` in `best_config.json`).
+5. **Plots**: `formation_geometry.png` plus the scripts listed in `plot_scripts`.
+
+### Output of a sweep
+
+```
+Results/Sweep_<time>/
+  best_config.json           best lengths/angles, sensor positions, detections per snapshot, check
+  formation_geometry.png     3D, top, side and front views, detections along the orbit, table
+  top_configs.csv            best configurations found, ranked
+  single_boom_options.csv    debris each boom option's sensor sees on its own
+  sweep_log.txt              progress and every "new best"
+  sweep_config_used.json     exact settings used
+  Debris_<time>_tp000/ ...   best formation, one folder per snapshot
+  Sim_<time>_tp000/ ...      detection results, README and per-snapshot plots
+```
+
+### Notes
+
+- `detection_results_*.csv`, "Detections found", the sweep score, the Formation Geometry figure and the combined density plot all use `min_sensors_per_detection`. `analyze_detections.py` (and therefore `debris_oes`, the per-snapshot density maps and the other plots built on it) additionally requires hits at two or more different times.
+- The soliton shell is 1 cm thick (`shell_thickness = 10.0 * 1e-6` km; some comments say 10 cm). With 10 µs steps the shell moves 1–17 cm per step relative to a sensor, so whether a step lands inside the shell is partly a matter of sampling, and detection counts depend on the shell thickness and step size.
+- `Results/satellite_propagation_file.csv` has a fixed name; do not run two simulations in the same project folder at the same time.
+- Current defaults differ from some values listed earlier in this README: inclination 45°, true anomaly 0, cone angle 45°, velocity multiplier 1.2, search radius 0.5 km, final time 0.08 s, detection frequency 100 kHz.
+- `NIAC_Code_Reference.pdf` explains every file, variable and calculation in detail.
+
+**Last Updated:** December 6, 2026

@@ -43,7 +43,7 @@ def read_readme(sim_dir):
         for line in f:
             if "Debris file used for detection sim:" in line:
                 debris_file = line.split("Debris file used for detection sim:")[-1].strip()
-            if "--- Sensor Positions (Body Frame) ---" in line:
+            if "Sensor Positions (Body Frame)" in line:
                 reading = True
                 continue
             if reading:
@@ -53,8 +53,6 @@ def read_readme(sim_dir):
                         sensors.append(np.array([float(p) for p in parts]))
                     except (IndexError, ValueError):
                         pass
-                elif line.startswith("---"):
-                    reading = False
     return debris_file, sensors
 
 

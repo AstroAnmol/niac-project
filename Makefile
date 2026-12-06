@@ -46,7 +46,7 @@ test_detection: $(LIB_OBJECTS) test/test_detection.cpp
 	@mkdir -p bin
 	$(CC) $(CFLAGS) $(INC) test/test_detection.cpp $(LIB_OBJECTS) -o bin/test_detection $(LIB)
 
-# Checks that the fast shell search finds exactly the same hits as the old full scan
+# Checks that the fast shell search finds exactly the same hits as a full step-by-step scan
 test_fast_scan: $(LIB_OBJECTS) test/test_fast_scan.cpp
 	@mkdir -p bin
 	$(CC) $(CFLAGS) $(INC) test/test_fast_scan.cpp $(LIB_OBJECTS) -o bin/test_fast_scan $(LIB)

@@ -1,5 +1,4 @@
 // Boom formation sweep
-// ====================
 // Finds the boom lengths and boom angles (each of the 4 booms independently) that give the
 // highest AVERAGE number of detected debris over one orbit.
 //
@@ -51,9 +50,7 @@
 namespace pt = boost::property_tree;
 using u64 = std::uint64_t;
 
-// ------------------------------------------------------------------------------------------
 // config helpers
-// ------------------------------------------------------------------------------------------
 
 // A range can be a number, a list [a, b, c] or {"start": a, "stop": b, "step": s} (stop included)
 static std::vector<double> parse_range(const pt::ptree& node, const std::string& what) {
@@ -104,9 +101,7 @@ static double seconds_since(std::chrono::steady_clock::time_point t0) {
     return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
 }
 
-// ------------------------------------------------------------------------------------------
 // per-boom option grid
-// ------------------------------------------------------------------------------------------
 
 struct BoomGrid {
     std::vector<double> lengths;                       // km
@@ -122,10 +117,8 @@ struct BoomGrid {
     double az_of(int u) const { return angles[rep_raw[u] % nA()].second; }
 };
 
-// ------------------------------------------------------------------------------------------
 // bit-mask storage: masks[b][u] = which (time point, debris) pairs boom b option u detects.
 // Only debris that at least one option detects are stored ("compacted").
-// ------------------------------------------------------------------------------------------
 
 struct MaskStore {
     std::vector<std::vector<std::vector<u64>>> masks;  // [boom][option][word]
@@ -184,7 +177,6 @@ static u64 popcount_at_least_k_range(int k, const std::vector<u64>* m[4], u64 bi
     return n;
 }
 
-// ------------------------------------------------------------------------------------------
 
 int main(int argc, char** argv) {
     const std::string config_path = (argc > 1) ? argv[1] : "sweep_config.json";
@@ -197,7 +189,7 @@ int main(int argc, char** argv) {
     }
     auto t_start = std::chrono::steady_clock::now();
 
-    // ---- simulation settings (defaults = values in main.cpp) --------------------------------
+    // simulation settings (defaults = values in main.cpp)
     const double a = cfg.get<double>("simulation.orbit.a_km", 750 + 6371);
     const double e = cfg.get<double>("simulation.orbit.e", 0.063);
     const double inc = cfg.get<double>("simulation.orbit.i_deg", 45);
@@ -224,7 +216,7 @@ int main(int argc, char** argv) {
     // A debris piece counts as detected only if at least this many DIFFERENT sensors see it
     const int min_sensors = std::max(1, std::min(4, cfg.get<int>("min_sensors_per_detection", 2)));
 
-    // ---- boom option grids -----------------------------------------------------------------
+    // boom option grids
     Satellite geom;  // only used for corner positions / boom directions
     BoomGrid grid[4];
     const pt::ptree empty;
@@ -271,7 +263,7 @@ int main(int argc, char** argv) {
     if (same_all) n_configs = double(grid[0].nL()) * grid[0].nA();
     else for (int b = 0; b < 4; ++b) n_configs *= double(grid[b].nL()) * grid[b].nA();
 
-    // ---- output folder ---------------------------------------------------------------------
+    // output folder
     const std::string sweep_dir = output_root + "/Sweep_" + timestamp_now();
     if (system(("mkdir -p \"" + sweep_dir + "\"").c_str()) != 0) {
         std::cerr << "Could not create " << sweep_dir << "\n";
@@ -283,7 +275,7 @@ int main(int argc, char** argv) {
 
     {
         std::ostringstream o;
-        o << "=== Boom formation sweep ===\n"
+        o << "Boom formation sweep\n"
           << "Config: " << config_path << "\nOutput: " << sweep_dir << "\n";
 #ifdef _OPENMP
         o << "Threads: " << omp_get_max_threads() << "\n";
@@ -303,7 +295,7 @@ int main(int argc, char** argv) {
         say(o.str());
     }
 
-    // ---- orbit time points (same as main.cpp) ----------------------------------------------
+    // orbit time points (same as main.cpp)
     if (system(("mkdir -p \"Results\"")) != 0) {}
     Orbit o_ref;
     Eigen::VectorXd OE_initial(6);
@@ -333,7 +325,7 @@ int main(int argc, char** argv) {
     say("Orbit period " + fmt(TimePeriod) + " s, " + std::to_string(n_tp) + " time points every " +
         fmt(sampling_interval) + " s\n\n");
 
-    // ---- stage 1: per-boom-option detection masks -----------------------------------------
+    // stage 1: per-boom-option detection masks
     MaskStore store;
     // (in same-config mode every boom has the same option list, mirrored to its own corner)
     store.masks.resize(4);
@@ -447,7 +439,7 @@ int main(int argc, char** argv) {
     for (int b = 0; b < 4; ++b)
         for (auto& m : store.masks[b]) m.resize(Wc, 0);
 
-    // ---- stage 2: search ----------------------------------------------------------------
+    // stage 2: search
     say("\nStage 2: searching configurations (outer loop: lengths, inner loop: angles)\n");
     auto t_search = std::chrono::steady_clock::now();
     const std::vector<u64> zero(Wc, 0);
@@ -633,7 +625,7 @@ int main(int argc, char** argv) {
        << seconds_since(t_search) << " s)\n";
     say(o2.str());
 
-    // ---- best configuration --------------------------------------------------------------
+    // best configuration
     const BoomGrid* gb[4];
     for (int b = 0; b < 4; ++b) gb[b] = &grid[b];
     Eigen::Vector4d best_L;
@@ -652,7 +644,7 @@ int main(int argc, char** argv) {
             best_per_tp[j] = (long long)popcount_at_least_k_range(min_sensors, m, store.tp_bit_offset[j], store.tp_bit_offset[j + 1]);
     }
 
-    // ---- write tables --------------------------------------------------------------------
+    // write tables
     {
         std::ofstream f(sweep_dir + "/single_boom_options.csv");
         f << "boom,length_km,polar_deg,azimuth_deg,avg_debris_seen_by_this_sensor\n";
@@ -730,7 +722,7 @@ int main(int argc, char** argv) {
 
     {
         std::ostringstream o;
-        o << "\n=== BEST CONFIGURATION ===\n"
+        o << "\nBest configuration:\n"
           << "Average detections per time point (seen by >= " << min_sensors << " sensors): " << avg(best_value) << "  (" << best_value << " over "
           << n_tp << " time points, " << std::setprecision(4)
           << 100.0 * best_value / std::max<long long>(1, total_debris) << "% of debris)\n";
@@ -741,7 +733,7 @@ int main(int argc, char** argv) {
         say(o.str());
     }
 
-    // ---- best case: regular simulation with the usual output folders ----------------------
+    // best case: regular simulation with the usual output folders
     if (write_best_case) {
         say("\nRe-running the best configuration with the normal simulation (writes Debris_*/Sim_* into " +
             sweep_dir + ")\n");

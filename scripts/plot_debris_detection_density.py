@@ -225,7 +225,7 @@ def plot_samples(target_dir=None, save=False, hide_zero=False, zero_color='#3449
             with open(readme_file, 'r') as f:
                 reading_sensors = False
                 for line in f:
-                    if "--- Sensor Positions (Body Frame) ---" in line:
+                    if "Sensor Positions (Body Frame)" in line:
                         reading_sensors = True
                         continue
                     if reading_sensors:
@@ -237,7 +237,7 @@ def plot_samples(target_dir=None, save=False, hide_zero=False, zero_color='#3449
                                 sensor_positions_BF.append(sensor_pos)
                             except:
                                 pass
-                        elif line.startswith("---") or line.startswith("Simulation"):
+                        elif line.startswith("Simulation"):
                             # End of sensor section
                             break
         except Exception as e:
