@@ -4,6 +4,9 @@
 #include <eigen-5.0.0/Eigen/Dense>
 #include <vector>
 #include <utility>
+#include <string>
+#include <cstdint>
+#include <algorithm>
 #include "orbit.h"
 #include "soliton.h"
 
@@ -37,6 +40,62 @@ public:
      * @param angles Array of sensor angles in degrees [az1, el1, az2, el2, az3, el3, az4, el4]
      */
     void set_sensor_vectors(Eigen::ArrayXd angles);
+
+    /**
+     * @brief Set the length of each of the four booms independently
+     * @param lengths_km Boom lengths in km [boom1, boom2, boom3, boom4]
+     */
+    void set_boom_lengths(const Eigen::Vector4d& lengths_km);
+
+    /**
+     * @brief Set boom lengths (km) and angles (radians, same layout as set_sensor_vectors) together
+     */
+    void set_boom_config(const Eigen::Vector4d& lengths_km, const Eigen::ArrayXd& angles_rad);
+
+    /**
+     * @brief Make debris sampling reproducible. Same (seed, stream) -> identical debris,
+     *        independent of thread count. stream is normally the orbit time-point index.
+     */
+    void set_debris_seed(std::uint64_t seed, std::uint64_t stream);
+
+    /**
+     * @brief Folder that Debris_* and Sim_* output folders are written into (default "Results")
+     */
+    void set_output_root(const std::string& root) { output_root = root; }
+
+    /**
+     * @brief Optional tag appended to output folder/file names (e.g. "tp03") so runs that
+     *        start within the same second don't overwrite each other
+     */
+    void set_run_tag(const std::string& tag) { run_tag = tag; }
+
+    /**
+     * @brief A debris piece only counts as detected when at least this many DIFFERENT
+     *        sensors see its soliton (default 2). Set to 1 for the "any sensor" rule.
+     */
+    void set_min_sensors_per_detection(int n) { min_sensors_per_detection = std::max(1, std::min(4, n)); }
+    int get_min_sensors_per_detection() const { return min_sensors_per_detection; }
+
+    /**
+     * @brief Unit vector of boom `boom` (0-3) in body frame for polar angle from +x and
+     *        azimuth angle (radians). Sign pattern follows the boom's mounting corner.
+     */
+    static Eigen::Vector3d boom_direction(int boom, double polar_rad, double azimuth_rad);
+
+    /**
+     * @brief Body-frame mounting corner of boom `boom` (0-3), km
+     */
+    Eigen::Vector3d get_corner_BF(int boom) const;
+
+    /**
+     * @brief Body-frame tip (sensor) position for a boom of the given length and angles
+     */
+    Eigen::Vector3d sensor_position_BF(int boom, double length_km, double polar_rad, double azimuth_rad) const;
+
+    /**
+     * @brief Current body-frame sensor positions (km)
+     */
+    Eigen::Vector3d get_sensor_position_BF(int boom) const;
 
     /**
      * @brief Set the wake angle
@@ -94,12 +153,12 @@ public:
     /**
      * @brief Simulation to generate random debris and check if the generated soliton is detected.
      */
-    void detection_sim(int no_of_samples, double search_radius_km, double final_time);
+    int detection_sim(int no_of_samples, double search_radius_km, double final_time, int num_headings = 72);
 
     /**
      * @brief Simulation to check if the generated soliton is detected from a given set of debris samples (taken from a given debris file).
      */
-    void detection_sim(const std::string& debris_filename, double final_time);
+    int detection_sim(const std::string& debris_filename, double final_time);
 
     /**
      * @brief Simulation to check if the generated soliton is detected from a pre-defined array.
@@ -120,8 +179,22 @@ private:
     double sat_y_size;
     double sat_z_size;
 
-    // boom length for sensors
-    double boom_length;
+    // boom length for sensors (one per boom, km)
+    double boom_lengths[4];
+    // boom angles [polar1, azimuth1, ..., polar4, azimuth4] in radians
+    double boom_angles_rad[8];
+
+    // reproducible debris sampling
+    bool use_debris_seed = false;
+    std::uint64_t debris_seed = 0;
+    std::uint64_t debris_stream = 0;
+
+    // output location / naming
+    std::string output_root = "Results";
+    int min_sensors_per_detection = 2;
+    std::string run_tag;
+    std::string make_timestamp() const;
+    void update_sensor_positions();
     double detection_freq; // in Hz
 
     // sensor angles in body frame

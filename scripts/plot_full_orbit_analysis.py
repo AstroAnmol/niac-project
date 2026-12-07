@@ -280,12 +280,12 @@ def plot_detection_rate_and_heatmap(sim_data_list, save=False, output_dir=None):
     detection_rates = np.array([d['detection_rate'] for d in sim_data_list])
     detected_counts = np.array([d['detected_count'] for d in sim_data_list])
 
-    # ------------------------------------------------------------------ figure
+    # figure
     # bottom=0.26 gives room for 3 annotation rows beneath the single plot
     fig = plt.figure(figsize=(16, 7))
     fig.subplots_adjust(left=0.09, right=0.94, top=0.92, bottom=0.26)
 
-    # --------------------------------------------------------- rate & count plot
+    # rate & count plot
     ax1 = fig.add_subplot(1, 1, 1)
     ax1.plot(x_vals, detection_rates, color='steelblue', linewidth=2,
              marker='o', markersize=5, label='Detection Rate')

@@ -179,10 +179,8 @@ def analyze_latest_results(target_dir=None):
     # Print results to a file
     output_report_file = os.path.join(target_dir, f"analysis_report_{timestamp_part}.txt")
     with open(output_report_file, 'w') as outf:
-        outf.write("=============================================\n")
         outf.write(f"Total Detected Debris: {total_detected}\n")
         outf.write(f"Debris meeting criteria (>1 sensor AND >1 timestamp): {len(interesting_debris)}\n")
-        outf.write("=============================================\n\n")
         
         for item in interesting_debris:
             outf.write(f"Debris ID {item['debris_id']}:\n")

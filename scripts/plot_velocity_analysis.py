@@ -18,7 +18,6 @@ def get_latest_sim_dir(results_dir, target_dir=None):
     return target_dir
 
 def load_data(sim_dir):
-    # Read the README to find the debris file used for this simulation
     readme_file = os.path.join(sim_dir, "README.txt")
     debris_filename = None
 
@@ -120,8 +119,7 @@ def analyze_and_plot(sim_dir, save=False):
     
     deb_df['octant'] = [get_octant_name(r) for r in r_bf]
     
-    # ----------------------------------------------------
-    # Plot 1: Histogram of Detected/Undetected by Location Octant (8 Quadrants as referenced by user)
+ #Histogram of Detected/Undetected by Location Octant
     # Show as percentage of total detected and total undetected
     octant_counts = deb_df.groupby(['octant', 'detected']).size().unstack(fill_value=0)
     octant_counts.rename(columns={False: 'Undetected', True: 'Detected', 0: 'Undetected', 1: 'Detected'}, inplace=True)
@@ -163,48 +161,6 @@ def analyze_and_plot(sim_dir, save=False):
     if save:
         plt.savefig(os.path.join(sim_dir, 'location_octants_histogram.png'), dpi=300)
     
-    # # ----------------------------------------------------
-    # # Plot 2: Velocity Direction Map (Azimuth/Elevation)
-    # # ----------------------------------------------------
-    # # Calculate Velocity Azimuth and Elevation in Body Frame
-    # v_norm = np.linalg.norm(v_bf, axis=1)
-    # deb_df['v_azimuth'] = np.degrees(np.arctan2(v_bf[:, 1], v_bf[:, 0]))  # -180 to 180
-    # deb_df['v_elevation'] = np.degrees(np.arcsin(v_bf[:, 2] / np.where(v_norm > 0, v_norm, 1e-9))) # -90 to 90
-    
-    # detected_df = deb_df[deb_df['detected']]
-    # undetected_df = deb_df[~deb_df['detected']]
-    
-    # fig2 = plt.figure(figsize=(10, 6))
-    
-    # # Mollweide projection requires radians, but for a simple scatter, rectangular with degrees is okay
-    # # We will use purely rectangular map to easily see the clustering
-    # ax2 = fig2.add_subplot(111)
-    
-    # if len(undetected_df) > 0:
-    #     ax2.scatter(undetected_df['v_azimuth'], undetected_df['v_elevation'],
-    #                c='gray', alpha=0.5, s=20, label=f'Undetected ({len(undetected_df)})', marker='o')
-    # if len(detected_df) > 0:
-    #     ax2.scatter(detected_df['v_azimuth'], detected_df['v_elevation'],
-    #                c='orange', alpha=0.8, s=40, label=f'Detected ({len(detected_df)})', marker='*')
-                   
-    # ax2.set_xlim(-180, 180)
-    # ax2.set_ylim(-90, 90)
-    # ax2.set_xlabel('Velocity Azimuth in Body Frame (deg)')
-    # ax2.set_ylabel('Velocity Elevation in Body Frame (deg)')
-    # ax2.set_title('Velocity Direction Distribution of Debris')
-    # ax2.grid(True, linestyle='--', alpha=0.6)
-    # ax2.axhline(0, color='black', linewidth=0.8)
-    # ax2.axvline(0, color='black', linewidth=0.8)
-    # ax2.legend()
-    
-    # plt.tight_layout()
-    # if save:
-    #     plt.savefig(os.path.join(sim_dir, 'velocity_direction_map.png'), dpi=300)
-        
-    # ----------------------------------------------------
-    # Plot 3: Polar Plot of Detection Rate by Velocity Heading
-    # (Only for detected positions)
-    # ----------------------------------------------------
     num_headings = 72
     # The debris is generated with 72 sequential heading angles
     deb_df['heading_idx'] = deb_df['debris_id'] % num_headings

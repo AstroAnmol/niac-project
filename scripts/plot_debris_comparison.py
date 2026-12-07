@@ -215,7 +215,7 @@ def plot_comparison(sim_dirs, save=False):
     # plt.show()
     
     # Print statistics
-    print(f"\n=== Detection Statistics ===")
+    print(f"\nDetection Statistics:")
     for count in range(5):
         num_positions = (unique_df['detection_count'] == count).sum()
         print(f"Detected in {count}/4 sims: {num_positions} positions")

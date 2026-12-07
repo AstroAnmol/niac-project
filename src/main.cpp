@@ -52,12 +52,23 @@ int main() {
   output_file << "Boom angles: " << boom_angles.transpose() << "\n";
   boom_angles = boom_angles* M_PI / 180.0; // Convert to radians
 
+  // Boom lengths in km [boom1, boom2, boom3, boom4]; each boom can have its own length.
+  // (To search over lengths and angles automatically, use run_boom_sweep.py.)
+  Eigen::Vector4d boom_lengths;
+  boom_lengths << 0.1, 0.1, 0.1, 0.1; // 100 m each
+  output_file << "Boom lengths (km): " << boom_lengths.transpose() << "\n";
+
+  // A debris piece counts as detected only when at least this many DIFFERENT sensors see it
+  const int min_sensors_per_detection = 2; // 1 = any sensor
+  output_file << "Minimum sensors per detection: " << min_sensors_per_detection << "\n";
+
   // Debris parameters
 
   // Generate Debris Samples and Simulate Detections!
   int num_samples = 10000;
   double search_radius = 0.5; // km
-  double final_time = 0.25;   // seconds
+  // double final_time = 0.25;   // seconds // amrutaa changed this to next line
+  double final_time = 0.08;   // seconds
 
   output_file << "Debris parameters: num_samples=" << num_samples << ", search_radius=" << search_radius << " km, final_time=" << final_time << " s\n";
 
@@ -78,7 +89,8 @@ int main() {
   
   // Create time vector: sample every 2.5 minutes (150 seconds) for 3.5 periods
   double sampling_interval = 150.0;  // seconds (2.5 minutes)
-  double total_time = 10 * TimePeriod;
+  // double total_time = 10 * TimePeriod; // amrutaa changes this to set one full orbit and not 10
+  double total_time = 1 * TimePeriod;
   int num_time_points = static_cast<int>(total_time / sampling_interval) + 1;
   
   Eigen::VectorXd times(num_time_points);
@@ -118,7 +130,6 @@ int main() {
               >> ax >> comma >> ay >> comma >> az >> comma
               >> hx >> comma >> hy >> comma >> hz;
     
-    output_file << "============================================\n";
     output_file << "Time: " << current_time << " s (Period: " << current_time/TimePeriod << ")\n";
     output_file << "Orbital Elements: a=" << a_prop << ", e=" << e_prop 
                 << ", i=" << i_prop << ", RAAN=" << RAAN_prop 
@@ -134,7 +145,8 @@ int main() {
     // Create Satellite Object
     Satellite sat;
     sat.set_orbit(o);
-    sat.set_sensor_vectors(boom_angles);
+    sat.set_boom_config(boom_lengths, boom_angles);
+    sat.set_min_sensors_per_detection(min_sensors_per_detection);
     sat.set_soliton_params(soliton_params);
     
     output_file << "Satellite state: R=(" << rx << ", " << ry << ", " << rz 
@@ -145,7 +157,7 @@ int main() {
     detection_count++;
     
     output_file << "Detection simulation complete for this time point.\n";
-    output_file << "============================================\n\n";
+    output_file << "\n";
   }
   
   prop_file.close();
@@ -165,10 +177,8 @@ int main() {
   // Eigen::MatrixXd debris_samples = sim_output.first;
   // std::vector<DetectionResult> detection_results = sim_output.second;
 
-  // std::cout << "\n============================================\n";
   // std::cout << "Simulation Complete. Detections found: "
   //           << detection_results.size() << " out of " << num_samples << "\n";
-  // std::cout << "============================================\n";
 
   // // Save to files in Results/ with timestamp
   // auto t = std::time(nullptr);
@@ -228,21 +238,21 @@ int main() {
   // std::ofstream readmefile(filename_readme);
   // readmefile << "Simulation Timestamp: " << timestamp << "\n\n";
   
-  // readmefile << "--- Satellite Orbit ---\n";
+  // readmefile << "Satellite Orbit:\n";
   // readmefile << "Initial OE [a_km, e, i_deg, omega_deg, Omega_deg, theta_deg]:\n";
   // readmefile << a << ", " << e << ", " << i << ", " << omega << ", " << Omega << ", " << theta << "\n\n";
   // readmefile << "Initial Cartesian State [x, y, z, vx, vy, vz]:\n" << sat_st.transpose() << "\n\n";
 
-  // readmefile << "--- Detection Parameters ---\n";
+  // readmefile << "Detection Parameters:\n";
   // readmefile << "Detection Frequency (Hz): " << sat.get_detection_freq() << "\n";
   // readmefile << "Wake Plane Angle (deg): " << (sat.get_wake_angle() * 180.0 / M_PI) << "\n\n";
 
-  // readmefile << "--- Soliton Parameters ---\n";
+  // readmefile << "Soliton Parameters:\n";
   // readmefile << "Cone Angle (deg): " << (soliton_params[0] * 180.0 / M_PI) << "\n";
   // readmefile << "Cone Height (km): " << soliton_params[1] << "\n";
   // readmefile << "Velocity Multiplier: " << soliton_params[2] << "\n\n";
 
-  // readmefile << "--- Sensor Vectors (Body Frame) ---\n";
+  // readmefile << "Sensor Vectors (Body Frame):\n";
   // const Eigen::Vector3d* sensors = sat.get_sensor_vectors();
   // for(int idx_s=0; idx_s<4; ++idx_s) {
   //     readmefile << "Sensor " << (idx_s+1) << ": [" << sensors[idx_s].transpose() << "]\n";
@@ -282,17 +292,13 @@ int main() {
   // r1 = cartesian_d.segment(0,3);
   // v1 = cartesian_d.segment(3,3);
 
-  // std::cout << "----------------------------------------\n";
   // std::cout << "Satellite Object Detection Simulation\n";
-  // std::cout << "----------------------------------------\n";
 
   // Satellite satellite;
   // satellite.set_soliton_state(r1, v1);
   // satellite.detect_soliton_over_time();
 
-  // std::cout << "----------------------------------------\n";
   // std::cout << "Debris Object Detection Simulation\n";
-  // std::cout << "----------------------------------------\n";
 
   // Debris D1;
   // D1.set_state(r1, v1);

@@ -1,5 +1,7 @@
 #include "satellite.h"
 #include "constants.h"
+#include "detection_core.h"
+#include <algorithm>
 #include <fstream>
 #include <sstream>
 #include <iostream>
@@ -24,8 +26,9 @@ Satellite::Satellite() {
     sat_y_size = 2.0*0.0001;   // 20 centimeters (2U)
     sat_z_size = 2.0*0.0001;   // 20 centimeters (2U)
 
-    // boom length for sensors
-    boom_length = 0.001; // 1 meter
+    // boom length for sensors (each boom can differ; see set_boom_lengths)
+    // boom_length = 0.001; // 1 meter
+    for (int b = 0; b < 4; ++b) boom_lengths[b] = 0.1; // 100 meter
     detection_freq = Constants::DETECTION_FREQ; // 1000 Hz
     detections = 0;
 
@@ -34,10 +37,11 @@ Satellite::Satellite() {
     alpha_z = 45.0 * Constants::PI / 180; // 45 degrees
 
     // sensor vectors in body frame
-    sensor_vectors[0] = Eigen::Vector3d(std::cos(alpha_x), std::sin(alpha_z)*std::sin(alpha_x), std::cos(alpha_z)*std::sin(alpha_x));
-    sensor_vectors[1] = Eigen::Vector3d(std::cos(alpha_x), -std::sin(alpha_z)*std::sin(alpha_x), std::cos(alpha_z)*std::sin(alpha_x));
-    sensor_vectors[2] = Eigen::Vector3d(std::cos(alpha_x), -std::sin(alpha_z)*std::sin(alpha_x), -std::cos(alpha_z)*std::sin(alpha_x));
-    sensor_vectors[3] = Eigen::Vector3d(std::cos(alpha_x), std::sin(alpha_z)*std::sin(alpha_x), -std::cos(alpha_z)*std::sin(alpha_x));
+    for (int b = 0; b < 4; ++b) {
+        boom_angles_rad[2*b] = alpha_x;
+        boom_angles_rad[2*b+1] = alpha_z;
+        sensor_vectors[b] = boom_direction(b, alpha_x, alpha_z);
+    }
 
     // define a satellite body frame (x: velocity, y: right, z: down)
     corner_1_BF = Eigen::Vector3d(sat_x_size/2, sat_y_size/2, sat_z_size/2);
@@ -45,10 +49,10 @@ Satellite::Satellite() {
     corner_3_BF = Eigen::Vector3d(sat_x_size/2, -sat_y_size/2, -sat_z_size/2);
     corner_4_BF = Eigen::Vector3d(sat_x_size/2, sat_y_size/2, -sat_z_size/2);
 
-    sensor_1_BF = corner_1_BF + boom_length*sensor_vectors[0];
-    sensor_2_BF = corner_2_BF + boom_length*sensor_vectors[1];
-    sensor_3_BF = corner_3_BF + boom_length*sensor_vectors[2];
-    sensor_4_BF = corner_4_BF + boom_length*sensor_vectors[3];
+    sensor_1_BF = corner_1_BF + boom_lengths[0]*sensor_vectors[0];
+    sensor_2_BF = corner_2_BF + boom_lengths[1]*sensor_vectors[1];
+    sensor_3_BF = corner_3_BF + boom_lengths[2]*sensor_vectors[2];
+    sensor_4_BF = corner_4_BF + boom_lengths[3]*sensor_vectors[3];
 
     // satellite orbit
     Eigen::VectorXd OE_sat(6);
@@ -161,17 +165,72 @@ void Satellite::set_orbit(Orbit orbit) {
     BF_to_ECI();
 }
 
-void Satellite::set_sensor_vectors(Eigen::ArrayXd angles) {
-    // Eigen::Vector3d(std::cos(alpha_x), std::sin(alpha_z)*std::sin(alpha_x), std::cos(alpha_z)*std::sin(alpha_x));
-    sensor_vectors[0] = Eigen::Vector3d(std::cos(angles[0]), std::sin(angles[0])*std::sin(angles[1]), std::cos(angles[1])*std::sin(angles[0]));
-    sensor_vectors[1] = Eigen::Vector3d(std::cos(angles[2]),-std::sin(angles[2])*std::sin(angles[3]), std::cos(angles[3])*std::sin(angles[2]));
-    sensor_vectors[2] = Eigen::Vector3d(std::cos(angles[4]),-std::sin(angles[4])*std::sin(angles[5]),-std::cos(angles[5])*std::sin(angles[4]));
-    sensor_vectors[3] = Eigen::Vector3d(std::cos(angles[6]), std::sin(angles[6])*std::sin(angles[7]),-std::cos(angles[7])*std::sin(angles[6]));
-    sensor_1_BF = corner_1_BF + boom_length*sensor_vectors[0];
-    sensor_2_BF = corner_2_BF + boom_length*sensor_vectors[1];
-    sensor_3_BF = corner_3_BF + boom_length*sensor_vectors[2];
-    sensor_4_BF = corner_4_BF + boom_length*sensor_vectors[3];
+// Boom direction in body frame. angles: polar = angle from +x (velocity),
+// azimuth = rotation from the corner's z side (azimuth 0) toward its y side (azimuth 90 deg).
+// The +/- signs follow each boom's mounting corner.
+Eigen::Vector3d Satellite::boom_direction(int boom, double polar, double az) {
+    const double c = std::cos(polar), s = std::sin(polar);
+    switch (boom) {
+        case 0:  return Eigen::Vector3d(c,  s*std::sin(az),  std::cos(az)*s);
+        case 1:  return Eigen::Vector3d(c, -s*std::sin(az),  std::cos(az)*s);
+        case 2:  return Eigen::Vector3d(c, -s*std::sin(az), -std::cos(az)*s);
+        default: return Eigen::Vector3d(c,  s*std::sin(az), -std::cos(az)*s);
+    }
+}
+
+Eigen::Vector3d Satellite::get_corner_BF(int boom) const {
+    const Eigen::Vector3d corners[4] = {corner_1_BF, corner_2_BF, corner_3_BF, corner_4_BF};
+    return corners[boom];
+}
+
+Eigen::Vector3d Satellite::sensor_position_BF(int boom, double length_km, double polar_rad, double azimuth_rad) const {
+    return get_corner_BF(boom) + length_km * boom_direction(boom, polar_rad, azimuth_rad);
+}
+
+Eigen::Vector3d Satellite::get_sensor_position_BF(int boom) const {
+    const Eigen::Vector3d s[4] = {sensor_1_BF, sensor_2_BF, sensor_3_BF, sensor_4_BF};
+    return s[boom];
+}
+
+void Satellite::update_sensor_positions() {
+    for (int b = 0; b < 4; ++b)
+        sensor_vectors[b] = boom_direction(b, boom_angles_rad[2*b], boom_angles_rad[2*b+1]);
+    sensor_1_BF = corner_1_BF + boom_lengths[0]*sensor_vectors[0];
+    sensor_2_BF = corner_2_BF + boom_lengths[1]*sensor_vectors[1];
+    sensor_3_BF = corner_3_BF + boom_lengths[2]*sensor_vectors[2];
+    sensor_4_BF = corner_4_BF + boom_lengths[3]*sensor_vectors[3];
     BF_to_ECI();
+}
+
+void Satellite::set_sensor_vectors(Eigen::ArrayXd angles) {
+    for (int k = 0; k < 8; ++k) boom_angles_rad[k] = angles[k];
+    update_sensor_positions();
+}
+
+void Satellite::set_boom_lengths(const Eigen::Vector4d& lengths_km) {
+    for (int b = 0; b < 4; ++b) boom_lengths[b] = lengths_km[b];
+    update_sensor_positions();
+}
+
+void Satellite::set_boom_config(const Eigen::Vector4d& lengths_km, const Eigen::ArrayXd& angles_rad) {
+    for (int b = 0; b < 4; ++b) boom_lengths[b] = lengths_km[b];
+    for (int k = 0; k < 8; ++k) boom_angles_rad[k] = angles_rad[k];
+    update_sensor_positions();
+}
+
+void Satellite::set_debris_seed(std::uint64_t seed, std::uint64_t stream) {
+    use_debris_seed = true;
+    debris_seed = seed;
+    debris_stream = stream;
+}
+
+std::string Satellite::make_timestamp() const {
+    auto t = std::time(nullptr);
+    auto tm = *std::localtime(&t);
+    std::ostringstream oss_time;
+    oss_time << std::put_time(&tm, "%Y%m%d_%H%M%S");
+    if (!run_tag.empty()) oss_time << "_" << run_tag;
+    return oss_time.str();
 }
 
 void Satellite::set_wake_angle(double angle) {
@@ -241,6 +300,14 @@ Eigen::MatrixXd Satellite::generate_debris_samples(int num_samples, double searc
 
         #pragma omp for schedule(dynamic)
         for (int i = 0; i < num_samples; ++i) {
+            if (use_debris_seed) {
+                // one independent, reproducible stream per sample (thread-count independent)
+                std::seed_seq seq{(std::uint32_t)(debris_seed & 0xffffffffu), (std::uint32_t)(debris_seed >> 32),
+                                  (std::uint32_t)debris_stream, (std::uint32_t)i};
+                gen.seed(seq);
+                uniform.reset();
+                normal.reset();
+            }
             bool valid = false;
 
             Eigen::Vector3d offset_BF;
@@ -487,18 +554,14 @@ Eigen::MatrixXd Satellite::read_debris_csv(const std::string &filename) {
     return debris_data;
 }
 
-void Satellite::detection_sim(int no_of_samples, double search_radius_km, double final_time) {
-    Eigen::MatrixXd debris_samples = generate_debris_samples(no_of_samples, search_radius_km);
+int Satellite::detection_sim(int no_of_samples, double search_radius_km, double final_time, int num_headings) {
+    Eigen::MatrixXd debris_samples = generate_debris_samples(no_of_samples, search_radius_km, num_headings);
 
-    // Save to files in Debris/ with timestamp
-    auto t = std::time(nullptr);
-    auto tm = *std::localtime(&t);
-    std::ostringstream oss_time;
-    oss_time << std::put_time(&tm, "%Y%m%d_%H%M%S");
-    std::string timestamp = oss_time.str();
+    // Save to files in <output_root>/Debris_<timestamp>
+    std::string timestamp = make_timestamp();
 
-    std::string debris_dir = "Results/Debris_" + timestamp;
-    std::string mkdir_cmd = "mkdir -p " + debris_dir;
+    std::string debris_dir = output_root + "/Debris_" + timestamp;
+    std::string mkdir_cmd = "mkdir -p \"" + debris_dir + "\"";
     if (system(mkdir_cmd.c_str()) != 0) {
         std::cerr << "Failed to create directory: " << debris_dir << "\n";
     }
@@ -524,26 +587,23 @@ void Satellite::detection_sim(int no_of_samples, double search_radius_km, double
     std::cout << "Debris samples saved to " << filename_debris << "\n";
 
     std::vector<DetectionResult> results = detection_sim(debris_samples, final_time);
-    std::cout << "\n============================================\n";
-    std::cout << "Simulation Complete. Detections found: "
-              << results.size() << " out of " << debris_samples.rows()-1 << "\n";
-    std::cout << "============================================\n";
+    std::cout << "\nSimulation Complete. Detections found (seen by >= " << min_sensors_per_detection << " sensors): "
+              << results.size() << " out of " << debris_samples.rows() << "\n";
     save_detection_results(results, filename_debris);
-    // return {debris_samples, results};
-    return;
+    return static_cast<int>(results.size());
 }
 
-void Satellite::detection_sim(const std::string& debris_filename, double final_time) {
+int Satellite::detection_sim(const std::string& debris_filename, double final_time) {
     Eigen::MatrixXd debris_samples;
     debris_samples = read_debris_csv(debris_filename);
     if (debris_samples.size() == 0) {
         std::cerr << "Failed to read debris samples from '" << debris_filename << "'\n";
-        return;
+        return 0;
     }
     
     if (debris_samples.rows() < 2 || debris_samples.cols() < 6) {
         std::cerr << "Debris file '" << debris_filename << "' has insufficient data (needs at least 2 rows, 6 columns)\n";
-        return;
+        return 0;
     }
     
     // Print info about the satellite state stored in the debris file
@@ -554,12 +614,10 @@ void Satellite::detection_sim(const std::string& debris_filename, double final_t
     Eigen::MatrixXd debris_samples_trimmed = debris_samples.bottomRows(debris_samples.rows() - 1).eval();
 
     std::vector<DetectionResult> results = detection_sim(debris_samples_trimmed, final_time);
-    std::cout << "\n============================================\n";
-    std::cout << "Simulation Complete. Detections found: "
+    std::cout << "\nSimulation Complete. Detections found (seen by >= " << min_sensors_per_detection << " sensors): "
               << results.size() << " out of " << debris_samples_trimmed.rows() << "\n";
-    std::cout << "============================================\n";
     save_detection_results(results, debris_filename);
-    return;
+    return static_cast<int>(results.size());
 }
 
 std::vector<DetectionResult> Satellite::detection_sim(Eigen::MatrixXd debris_samples, double final_time) {
@@ -578,7 +636,7 @@ std::vector<DetectionResult> Satellite::detection_sim(Eigen::MatrixXd debris_sam
         return results;
     }
 
-    Eigen::ArrayXXd time_array = future_state.col(0);
+    const PropState ps = make_prop_state(future_state);
     std::cout << "Simulating detections over " << num_steps << " timesteps for " << debris_samples.rows() << " samples...\n";
     
     if (debris_samples.cols() < 6) {
@@ -586,10 +644,15 @@ std::vector<DetectionResult> Satellite::detection_sim(Eigen::MatrixXd debris_sam
         return results;
     }
 
-    #pragma omp parallel
+    const Eigen::Vector3d sensors_BF[4] = {sensor_1_BF, sensor_2_BF, sensor_3_BF, sensor_4_BF};
+    const int cadence = std::max(1, (int)detection_freq);
+    long long fallback_count = 0;
+
+    #pragma omp parallel reduction(+:fallback_count)
     {
         std::vector<DetectionResult> local_results;
-        #pragma omp for schedule(dynamic)
+        std::vector<int> hit_steps;
+        #pragma omp for schedule(dynamic, 256)
         for (int i = 0; i < debris_samples.rows(); ++i) {
             Eigen::Vector3d debris_pos = debris_samples.row(i).segment<3>(0);
             Eigen::Vector3d debris_vel = debris_samples.row(i).segment<3>(3);
@@ -598,79 +661,35 @@ std::vector<DetectionResult> Satellite::detection_sim(Eigen::MatrixXd debris_sam
             Soliton soliton(soliton_params[0], soliton_params[1], soliton_params[2], debris_pos, debris_vel);
             Eigen::Vector3d sol_vel = soliton.get_velocity();
 
-            int cadence = std::max(1, (int)detection_freq); 
-            double min_dist = 1e9;
-            int t_idx_closest = 0;
+            // Coarse closest-approach search, +/- one-cadence window and 12 km cut-off
+            int start_idx = 0, end_idx = 0;
+            if (!detection_window(ps, debris_pos, sol_vel, cadence, start_idx, end_idx)) continue;
 
-            for (int t_idx = 0; t_idx < num_steps; t_idx += cadence) {
-                Eigen::Vector3d sat_pos = future_state.row(t_idx).segment<3>(8);
-                double current_time = time_array(t_idx);
-                Eigen::Vector3d sol_center = debris_pos + sol_vel * current_time;
-                double dist = (sat_pos - sol_center).norm();
-                if (dist < min_dist) {
-                    min_dist = dist;
-                    t_idx_closest = t_idx;
-                }
-            }
-
-            int search_window_steps = cadence;
-            int start_idx = std::max(0, t_idx_closest - search_window_steps);
-            int end_idx = std::min(num_steps, t_idx_closest + search_window_steps);
-
-            for (int t_idx = start_idx; t_idx < end_idx; ++t_idx) {
-                Eigen::Vector3d sat_pos = future_state.row(t_idx).segment<3>(8);
-                double current_time = time_array(t_idx);
-                Eigen::Vector3d sol_center = debris_pos + sol_vel * current_time;
-                double dist = (sat_pos - sol_center).norm();
-                if (dist < min_dist) {
-                    min_dist = dist;
-                }
-            }
-
-            if (min_dist > 12.0) {
-                continue;
-            }
-
-            bool detected = false;
-            double first_detection_time = -1.0;
             std::vector<DetectionEvent> detections;
-
-            for (int t_idx = start_idx; t_idx < end_idx; ++t_idx) {
-                double current_time = time_array(t_idx);
-                Eigen::Vector3d sat_pos = future_state.row(t_idx).segment<3>(8);
-                Eigen::Vector3d sat_vel = future_state.row(t_idx).segment<3>(11);
-
-                Eigen::Vector3d sat_x_BF = (sat_vel.norm() != 0) ? sat_vel.normalized() : Eigen::Vector3d(1.0, 0.0, 0.0);
-                Eigen::Vector3d sat_z_BF = (sat_pos.norm() != 0) ? (-sat_pos).normalized() : Eigen::Vector3d(0.0, 0.0, 1.0);
-                Eigen::Vector3d sat_y_BF = sat_z_BF.cross(sat_x_BF);
-                if (sat_y_BF.norm() != 0) {
-                    sat_y_BF.normalize();
-                }
-
-                Eigen::Matrix3d R_mat;
-                R_mat.col(0) = sat_x_BF;
-                R_mat.col(1) = sat_y_BF;
-                R_mat.col(2) = sat_z_BF;
-
-                Eigen::Vector3d sensors_BF[4] = {sensor_1_BF, sensor_2_BF, sensor_3_BF, sensor_4_BF};
-
-                for (int sensor_id = 0; sensor_id < 4; ++sensor_id) {
-                    Eigen::Vector3d sensor_pos_ECI = R_mat * sensors_BF[sensor_id] + sat_pos;
-                    if (soliton.within_soliton_shell(sensor_pos_ECI, current_time)) {
-                        detections.push_back({sensor_id, current_time});
-                        if (!detected) {
-                            detected = true;
-                            first_detection_time = current_time;
-                        }
-                    }
-                }
+            for (int sensor_id = 0; sensor_id < 4; ++sensor_id) {
+                hit_steps.clear();
+                bool fell_back = false;
+                sensor_hit_steps(soliton, ps, sensors_BF[sensor_id], &hit_steps, &fell_back);
+                if (fell_back) ++fallback_count;
+                for (int k : hit_steps)
+                    if (k >= start_idx && k < end_idx) detections.push_back({sensor_id, ps.t[k]});
             }
 
-            if (detected) {
+            // Detection rule: the soliton must be seen by at least `min_sensors_per_detection`
+            // DIFFERENT sensors (several time steps on the same sensor still count as one sensor)
+            bool seen_by[4] = {false, false, false, false};
+            for (const auto& ev : detections) seen_by[ev.sensor_id] = true;
+            const int n_sensors = seen_by[0] + seen_by[1] + seen_by[2] + seen_by[3];
+
+            if (!detections.empty() && n_sensors >= min_sensors_per_detection) {
+                // order events by time, then sensor
+                std::sort(detections.begin(), detections.end(), [](const DetectionEvent& a, const DetectionEvent& b) {
+                    return (a.time != b.time) ? (a.time < b.time) : (a.sensor_id < b.sensor_id);
+                });
                 DetectionResult res;
                 res.debris_id = i;
-                res.detected = detected;
-                res.first_detection_time = first_detection_time;
+                res.detected = true;
+                res.first_detection_time = detections.front().time;
                 res.detections = detections;
                 local_results.push_back(res);
             }
@@ -681,20 +700,20 @@ std::vector<DetectionResult> Satellite::detection_sim(Eigen::MatrixXd debris_sam
             results.insert(results.end(), local_results.begin(), local_results.end());
         }
     }
+    if (fallback_count > 0) {
+        std::cout << "Note: " << fallback_count << " debris/sensor pairs used the full step-by-step scan "
+                  << "(soliton front not faster than the sensor).\n";
+    }
     return results;
 }
 
 void Satellite::save_detection_results(const std::vector<DetectionResult>& results, const std::string& debris_filename) {
-    // Save results in Results/ with timestamp
-    auto t = std::time(nullptr);
-    auto tm = *std::localtime(&t);
-    std::ostringstream oss_time;
-    oss_time << std::put_time(&tm, "%Y%m%d_%H%M%S");
-    std::string timestamp = oss_time.str();
+    // Save results in <output_root>/Sim_<timestamp>
+    std::string timestamp = make_timestamp();
 
     // make timestep directory
-    std::string result_dir = "Results/Sim_" + timestamp;
-    std::string mkdir_cmd = "mkdir -p " + result_dir;
+    std::string result_dir = output_root + "/Sim_" + timestamp;
+    std::string mkdir_cmd = "mkdir -p \"" + result_dir + "\"";
     if (system(mkdir_cmd.c_str()) != 0) {
         std::cerr << "Failed to create directory: " << result_dir << "\n";
     }
@@ -725,24 +744,33 @@ void Satellite::save_detection_results(const std::vector<DetectionResult>& resul
     std::ofstream readmefile(filename_readme);
     readmefile << "Simulation Timestamp: " << timestamp << "\n\n";
     
-    readmefile << "--- Satellite Orbit ---\n";
+    readmefile << "Satellite Orbit:\n";
     readmefile << "Initial OE [a_km, e, i_deg, omega_deg, Omega_deg, theta_deg]:\n";
     Eigen::VectorXd oe = sat_orbit.get_OE();
     readmefile << oe(0) << ", " << oe(1) << ", " << oe(2) << ", " << oe(3) << ", " << oe(4) << ", " << oe(5) << "\n\n";
     Eigen::VectorXd sat_st = sat_orbit.get_cartesian();
     readmefile << "Initial Cartesian State [x, y, z, vx, vy, vz]:\n" << sat_st.transpose() << "\n\n";
 
-    readmefile << "--- Detection Parameters ---\n";
+    readmefile << "Detection Parameters:\n";
     readmefile << "Detection Frequency (Hz): " << detection_freq << "\n";
-    readmefile << "Wake Plane Angle (deg): " << (plane_angle * 180.0 / M_PI) << "\n\n";
+    readmefile << "Wake Plane Angle (deg): " << (plane_angle * 180.0 / M_PI) << "\n";
+    readmefile << "Minimum sensors per detection: " << min_sensors_per_detection << "\n\n";
     readmefile << "Debris file used for detection sim: " << debris_filename << "\n\n";
 
-    readmefile << "--- Soliton Parameters ---\n";
+    readmefile << "Soliton Parameters:\n";
     readmefile << "Cone Angle (deg): " << (soliton_params[0] * 180.0 / M_PI) << "\n";
     readmefile << "Cone Height (km): " << soliton_params[1] << "\n";
     readmefile << "Velocity Multiplier: " << soliton_params[2] << "\n\n";
 
-    readmefile << "--- Sensor Positions (Body Frame) ---\n";
+    readmefile << "Boom Configuration:\n";
+    for (int b = 0; b < 4; ++b) {
+        readmefile << "Boom " << (b+1) << ": length_km=" << boom_lengths[b]
+                   << ", polar_deg=" << boom_angles_rad[2*b] * 180.0 / M_PI
+                   << ", azimuth_deg=" << boom_angles_rad[2*b+1] * 180.0 / M_PI << "\n";
+    }
+    readmefile << "\n";
+
+    readmefile << "Sensor Positions (Body Frame):\n";
     Eigen::Vector3d sensors_BF[4] = {sensor_1_BF, sensor_2_BF, sensor_3_BF, sensor_4_BF};
     for(int idx_s=0; idx_s<4; ++idx_s) {
         readmefile << "Sensor " << (idx_s+1) << ": [" << sensors_BF[idx_s].transpose() << "]\n";

@@ -44,7 +44,6 @@ int main() {
     std::cout << "\nStarting Detection Simulation for Known Test Case...\n";
     std::vector<DetectionResult> detection_results = sat.detection_sim(debris_samples, final_time);
 
-    std::cout << "\n============================================\n";
     std::cout << "Simulation Complete. Detections found: " << detection_results.size() << " out of " << debris_samples.rows() << "\n";
     for (const auto& res : detection_results) {
         std::cout << "Debris ID: " << res.debris_id << " | First Detection Time: " << res.first_detection_time << " s\n";
@@ -52,7 +51,6 @@ int main() {
             std::cout << "   - Sensor " << det.sensor_id << " hit at " << det.time << " s\n";
         }
     }
-    std::cout << "============================================\n";
 
     return 0;
 }

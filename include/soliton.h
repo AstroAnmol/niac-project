@@ -17,6 +17,12 @@ public:
     // get functions
     Eigen::Vector3d get_velocity();
     double get_time_to_reach_cone_base();
+    double get_shell_thickness() const { return shell_thickness; }
+
+    // signed distance from the shell's mid-radius at time t: |pos - apex| - v_sol*(t - t_gen)
+    double shell_distance(const Eigen::Vector3d& pos, double t) const {
+        return (pos - debris_pos).norm() - soliton_velocity.norm() * (t - time_of_generation);
+    }
 
     // check within cone
     bool within_cone(Eigen::Vector3d pos);
